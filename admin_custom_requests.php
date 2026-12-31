@@ -108,7 +108,7 @@ function parseCustomRequestNotes($notes): array {
         }
         .req-item.selected {
             border-left-color: var(--gold);
-            background: #FCF8F2;
+            background: var(--surface-hover);
             border-color: rgba(197, 155, 95, 0.35);
         }
         @media (max-width: 900px) {
@@ -160,7 +160,7 @@ function parseCustomRequestNotes($notes): array {
                                 $badge = status_badge_class($co['status']);
                             ?>
                                 <a href="admin_custom_requests.php?view=<?= intval($co['order_id']); ?>" class="req-item <?= $isSelected ? 'selected' : ''; ?>">
-                                    <div style="font-weight:700; color:var(--espresso-900); margin-bottom:4px;"><?= e($co['full_name']); ?></div>
+                                    <div style="font-weight:700; color:var(--text-primary); margin-bottom:4px;"><?= e($co['full_name']); ?></div>
                                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
                                         <span class="text-muted" style="font-size:0.78rem;">#<?= str_pad($co['order_id'], 2, '0', STR_PAD_LEFT); ?></span>
                                         <span class="badge <?= $badge; ?>"><?= e($co['status']); ?></span>

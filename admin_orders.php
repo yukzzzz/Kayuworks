@@ -42,7 +42,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_details') {
 
     $html  = "<div style='background:var(--bg-subtle); border:1px solid var(--wood-border); border-radius:10px; padding:14px 16px; margin-bottom:16px;'>";
     $html .= "<div style='font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); margin-bottom:8px;'>Customer &amp; Delivery</div>";
-    $html .= "<div style='font-weight:700; color:var(--espresso-900); margin-bottom:4px;'>" . e($row['full_name']) . "</div>";
+    $html .= "<div style='font-weight:700; color:var(--text-primary); margin-bottom:4px;'>" . e($row['full_name']) . "</div>";
     $html .= "<div style='font-size:0.84rem; color:var(--text-secondary);'>Email: " . e($row['email'] ?? '-') . "</div>";
     $html .= "<div style='font-size:0.84rem; color:var(--text-secondary);'>Phone: " . e($row['phone_num'] ?? '-') . "</div>";
     $html .= "<div style='font-size:0.84rem; color:var(--text-secondary); margin-top:4px;'>Address: " . e($row['address'] ?? 'Not provided') . "</div>";
@@ -51,7 +51,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_details') {
     if ($order_type !== 'Custom') {
         $notes = !empty($row['custom_notes']) ? nl2br(e($row['custom_notes'])) : 'No item notes recorded.';
         $html .= "<div style='font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); margin-bottom:8px;'>Order Items</div>";
-        $html .= "<div style='padding:14px 16px; border:1px solid var(--wood-border); border-radius:10px; background:#fff; line-height:1.6;'>{$notes}</div>";
+        $html .= "<div style='padding:14px 16px; border:1px solid var(--wood-border); border-radius:10px; background:var(--surface); line-height:1.6;'>{$notes}</div>";
     } else {
         $spec_keys = ['size_label', 'color_label', 'wood_label', 'variation_label', 'engraving_text'];
         $html .= "<div style='font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); margin-bottom:8px;'>Custom Rehal Specifications</div>";
@@ -148,9 +148,9 @@ function renderOrderRow(array $o): void {
     $date_str = date('d M Y', strtotime($o['order_date']));
     ?>
     <tr>
-        <td><strong style="color:var(--walnut-600);"><?= $prefix . str_pad($id, 2, '0', STR_PAD_LEFT); ?></strong></td>
+        <td><strong style="color:var(--accent-text);"><?= $prefix . str_pad($id, 2, '0', STR_PAD_LEFT); ?></strong></td>
         <td style="font-weight:500;"><?= $name; ?></td>
-        <td class="font-display tabular-nums" style="font-weight:700; color:var(--espresso-900);">RM <?= $amount; ?></td>
+        <td class="font-display tabular-nums" style="font-weight:700; color:var(--text-primary);">RM <?= $amount; ?></td>
         <td><span class="badge <?= $badge; ?>"><?= $status; ?></span></td>
         <td class="text-muted" style="font-size:0.83rem;"><?= $date_str; ?></td>
         <td style="text-align:right; white-space:nowrap;">

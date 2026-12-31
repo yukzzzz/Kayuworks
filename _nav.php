@@ -17,12 +17,7 @@ if (isset($conn) && $conn instanceof mysqli && isset($_SESSION['user_id'])) {
         <button type="button" class="mobile-menu-btn" onclick="toggleSidebar()" aria-label="Toggle menu">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
         </button>
-        <a href="dashboard.php" class="brand">
-            <span class="brand-mark">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-            </span>
-            KAYUWORKS
-        </a>
+        <a href="dashboard.php" class="brand">KAYUWORKS</a>
     </div>
 
     <div class="header-right">

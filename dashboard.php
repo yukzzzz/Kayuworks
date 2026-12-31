@@ -86,40 +86,41 @@ $first_name = explode(' ', trim($_SESSION['full_name'] ?? 'Customer'))[0];
             border: 1px solid var(--wood-border);
             background: var(--bg-subtle);
             text-decoration: none;
-            color: var(--espresso-900);
+            color: var(--text-primary);
             transition: var(--transition);
         }
         .quick-action-tile:hover {
-            background: var(--surface);
+            background: var(--surface-hover);
             border-color: var(--gold);
             transform: translateY(-2px);
             box-shadow: var(--shadow-sm);
         }
         .quick-action-tile.featured {
             grid-column: 1 / -1;
-            background: linear-gradient(135deg, var(--walnut-600), var(--espresso-900));
-            color: #fff;
-            border-color: transparent;
+            background: linear-gradient(135deg, #5A3B27, #3E271A);
+            color: #FAF3E8;
+            border-color: rgba(194, 149, 82, 0.35);
         }
         .quick-action-tile.featured:hover {
+            border-color: var(--gold);
             box-shadow: var(--shadow-md);
         }
         .tile-icon {
             width: 40px;
             height: 40px;
             border-radius: 10px;
-            background: var(--surface);
+            background: rgba(105, 69, 46, 0.12);
+            border: 1px solid rgba(105, 69, 46, 0.2);
             color: var(--walnut-600);
             display: flex;
             align-items: center;
             justify-content: center;
             flex-shrink: 0;
-            box-shadow: var(--shadow-xs);
         }
         .quick-action-tile.featured .tile-icon {
-            background: rgba(197, 155, 95, 0.22);
+            background: rgba(197, 155, 95, 0.2);
+            border-color: rgba(230, 210, 176, 0.28);
             color: var(--gold-light);
-            box-shadow: none;
         }
         .tile-title {
             font-weight: 700;
@@ -183,12 +184,12 @@ $first_name = explode(' ', trim($_SESSION['full_name'] ?? 'Customer'))[0];
             transition: var(--transition);
         }
         .story-tab-btn:hover {
-            color: var(--espresso-900);
+            color: var(--text-primary);
             border-color: var(--wood-border-md);
         }
         .story-tab-btn.active {
-            background: var(--espresso-900);
-            color: #fff;
+            background: var(--walnut-600);
+            color: #FAF3E8;
         }
         .story-tab-pane {
             display: none;
@@ -428,7 +429,7 @@ $first_name = explode(' ', trim($_SESSION['full_name'] ?? 'Customer'))[0];
 
                         <div id="chap4" class="story-tab-pane">
                             <p>Today, handmade rehal has become the heart of the business. What began as a small workshop serving relatives and friends has grown into a trusted brand known for quality craftsmanship, personalized designs, and preserving traditional woodworking heritage.</p>
-                            <p><strong style="color: var(--espresso-900);">At KayuWorks, every handcrafted piece tells a story—and we are proud to share that story with customers who value authenticity and tradition.</strong></p>
+                            <p><strong style="color: var(--walnut-700);">At KayuWorks, every handcrafted piece tells a story—and we are proud to share that story with customers who value authenticity and tradition.</strong></p>
                         </div>
                     </div>
 

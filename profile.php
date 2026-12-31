@@ -128,7 +128,7 @@ $initials = get_user_initials($user['full_name'] ?? 'Customer');
                                 <?= e($initials); ?>
                             </div>
                             <div>
-                                <div class="font-display" style="font-size:1.25rem; font-weight:700; color:var(--espresso-900);"><?= e($user['full_name']); ?></div>
+                                <div class="font-display" style="font-size:1.25rem; font-weight:700; color:var(--text-primary);"><?= e($user['full_name']); ?></div>
                                 <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
                                     <span class="badge badge-gold badge-no-dot"><?= e($user['role'] ?? 'Customer'); ?> Account</span>
                                     <span class="text-muted" style="font-size:0.82rem;"><?= e($user['email']); ?></span>

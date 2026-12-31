@@ -108,7 +108,7 @@ if (!$has_welcome) {
                         <div class="chat-header">
                             <div class="chat-avatar gold" style="width:38px; height:38px;">KW</div>
                             <div>
-                                <div style="font-weight:700; color:var(--espresso-900); font-size:0.94rem;"><?= e($admin_name); ?></div>
+                                <div style="font-weight:700; color:var(--text-primary); font-size:0.94rem;"><?= e($admin_name); ?></div>
                                 <div style="font-size:0.78rem; color:var(--text-muted);"><span class="chat-status-dot"></span>Typically replies within a few hours</div>
                             </div>
                         </div>

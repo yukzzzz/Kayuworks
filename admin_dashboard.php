@@ -198,14 +198,14 @@ $recent_orders = array_slice($recent_orders, 0, 12);
                                     $badge  = status_badge_class($o['status']);
                                 ?>
                                 <tr>
-                                    <td><strong style="color:var(--walnut-600);"><?= $prefix . str_pad($o['order_id'], 2, '0', STR_PAD_LEFT); ?></strong></td>
+                                    <td><strong style="color:var(--accent-text);"><?= $prefix . str_pad($o['order_id'], 2, '0', STR_PAD_LEFT); ?></strong></td>
                                     <td style="font-weight:500;"><?= e($o['full_name']); ?></td>
                                     <td>
                                         <span class="badge <?= $o['is_custom'] ? 'badge-gold' : 'badge-neutral'; ?> badge-no-dot">
                                             <?= e($o['order_type']); ?>
                                         </span>
                                     </td>
-                                    <td class="font-display tabular-nums" style="font-weight:700; color:var(--espresso-900);">RM <?= number_format($o['total_amount'], 2); ?></td>
+                                    <td class="font-display tabular-nums" style="font-weight:700; color:var(--text-primary);">RM <?= number_format($o['total_amount'], 2); ?></td>
                                     <td><span class="badge <?= $badge; ?>"><?= e($o['status']); ?></span></td>
                                     <td class="text-muted" style="font-size:0.83rem;"><?= date('d M Y', strtotime($o['order_date'])); ?></td>
                                 </tr>

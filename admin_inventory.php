@@ -225,7 +225,7 @@ if ($res) {
                                     $stock_cls = $stock === 0 ? 'badge-danger' : ($stock < 5 ? 'badge-warning' : 'badge-success');
                                 ?>
                                 <tr data-search="<?= e(strtolower($p['product_name'] . ' ' . ($p['category'] ?? 'others'))); ?>">
-                                    <td><strong style="color:var(--walnut-600);">#<?= str_pad($p['product_id'], 2, '0', STR_PAD_LEFT); ?></strong></td>
+                                    <td><strong style="color:var(--accent-text);">#<?= str_pad($p['product_id'], 2, '0', STR_PAD_LEFT); ?></strong></td>
                                     <td>
                                         <div style="width:46px; height:46px; border-radius:8px; overflow:hidden; background:var(--wood-pale); border:1px solid var(--wood-border); display:flex; align-items:center; justify-content:center;">
                                             <?php if ($img_src): ?>
@@ -235,10 +235,10 @@ if ($res) {
                                             <?php endif; ?>
                                         </div>
                                     </td>
-                                    <td style="font-weight:600; color:var(--espresso-900);"><?= e($p['product_name']); ?></td>
+                                    <td style="font-weight:600; color:var(--text-primary);"><?= e($p['product_name']); ?></td>
                                     <td><span class="badge badge-neutral badge-no-dot" style="text-transform:capitalize;"><?= e($p['category'] ?? 'others'); ?></span></td>
                                     <td><span class="badge <?= $stock_cls; ?>"><?= $stock; ?> units</span></td>
-                                    <td class="font-display tabular-nums" style="font-weight:700; color:var(--walnut-600);">RM <?= number_format($p['price'], 2); ?></td>
+                                    <td class="font-display tabular-nums" style="font-weight:700; color:var(--accent-text);">RM <?= number_format($p['price'], 2); ?></td>
                                     <td style="text-align:right; white-space:nowrap;">
                                         <a href="admin_inventory.php?edit=<?= intval($p['product_id']); ?>" class="btn-outline btn-sm" style="margin-right:6px;">Edit</a>
                                         <a href="admin_inventory.php?delete=<?= intval($p['product_id']); ?>" class="btn-danger-outline btn-sm" onclick="return confirm('Delete this product?');">Delete</a>
@@ -274,7 +274,7 @@ if ($res) {
                             <?php else: ?>
                                 <?php foreach ($preview_images as $w): ?>
                                 <tr>
-                                    <td style="font-weight:600; color:var(--espresso-900);"><?= e($w['preview_name']); ?></td>
+                                    <td style="font-weight:600; color:var(--text-primary);"><?= e($w['preview_name']); ?></td>
                                     <td>
                                         <?php if (!empty($w['image_data'])): ?>
                                             <img src="data:<?= e($w['image_type']); ?>;base64,<?= base64_encode($w['image_data']); ?>" alt="<?= e($w['preview_name']); ?>" style="width:92px; height:64px; object-fit:cover; border-radius:8px; border:1px solid var(--wood-border);">

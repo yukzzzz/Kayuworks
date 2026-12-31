@@ -123,11 +123,11 @@ if ($u_stmt) {
                                             <?php endif; ?>
                                         </div>
                                         <div style="min-width:0;">
-                                            <div style="font-weight:600; color:var(--espresso-900);"><?= e($item['product_name']); ?></div>
+                                            <div style="font-weight:600; color:var(--text-primary);"><?= e($item['product_name']); ?></div>
                                             <div class="text-muted" style="font-size:0.82rem;">Qty: <?= intval($item['quantity']); ?> × RM <?= number_format($item['price'], 2); ?></div>
                                         </div>
                                     </div>
-                                    <div class="font-display tabular-nums" style="font-weight:700; color:var(--walnut-600); white-space:nowrap;">RM <?= number_format($item['line_total'], 2); ?></div>
+                                    <div class="font-display tabular-nums" style="font-weight:700; color:var(--accent-text); white-space:nowrap;">RM <?= number_format($item['line_total'], 2); ?></div>
                                 </div>
                                 <?php endforeach; ?>
                             </div>
@@ -150,10 +150,10 @@ if ($u_stmt) {
                             </div>
 
                             <div style="margin:18px 0; padding:12px 14px; background:var(--bg-subtle); border:1px solid var(--wood-border); border-radius:var(--radius-sm); display:flex; align-items:center; gap:10px;">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--walnut-600)" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-text)" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
                                 <div>
                                     <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em;">Payment Method</div>
-                                    <div style="font-size:0.88rem; font-weight:600; color:var(--espresso-900);">Credit / Debit Card</div>
+                                    <div style="font-size:0.88rem; font-weight:600; color:var(--text-primary);">Credit / Debit Card</div>
                                 </div>
                             </div>
 

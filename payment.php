@@ -312,7 +312,7 @@ $cancel_url = $is_custom_order ? 'custom_order.php' : 'checkout.php';
                         <div class="receipt-check">
                             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                         </div>
-                        <h2 class="font-display" style="color:var(--espresso-900); font-size:1.7rem; margin-bottom:8px;">Payment Successful!</h2>
+                        <h2 class="font-display" style="color:var(--text-primary); font-size:1.7rem; margin-bottom:8px;">Payment Successful!</h2>
                         <p class="text-muted" style="margin-bottom:22px;">
                             Thank you for your order with KayuWorks. Your <?= $is_custom_order ? 'bespoke rehal' : 'handcrafted'; ?> order is now being processed.
                         </p>
@@ -322,7 +322,7 @@ $cancel_url = $is_custom_order ? 'custom_order.php' : 'checkout.php';
                                 <span>Order Type</span>
                                 <strong><?= $is_custom_order ? 'Custom Rehal' : 'Standard Order'; ?></strong>
                             </div>
-                            <div style="display:flex; justify-content:space-between; font-size:1.05rem; color:var(--espresso-900);">
+                            <div style="display:flex; justify-content:space-between; font-size:1.05rem; color:var(--text-primary);">
                                 <span>Total Paid</span>
                                 <strong class="font-display tabular-nums">RM <?= number_format($grand_total, 2); ?></strong>
                             </div>

@@ -136,7 +136,7 @@ if ($selected_user_id > 0) {
                             <div class="chat-header">
                                 <div class="chat-avatar" style="width:38px; height:38px;"><?= e($sel_initials); ?></div>
                                 <div>
-                                    <div style="font-weight:700; color:var(--espresso-900); font-size:0.94rem;"><?= e($selected_user['full_name']); ?></div>
+                                    <div style="font-weight:700; color:var(--text-primary); font-size:0.94rem;"><?= e($selected_user['full_name']); ?></div>
                                     <div class="text-muted" style="font-size:0.78rem;"><?= e($selected_user['email'] ?? 'Customer'); ?></div>
                                 </div>
                             </div>
@@ -181,7 +181,7 @@ if ($selected_user_id > 0) {
                                 <div class="empty-state-icon">
                                     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                                 </div>
-                                <h3 class="font-display" style="color:var(--espresso-900); font-size:1.2rem;">Select a conversation</h3>
+                                <h3 class="font-display" style="color:var(--text-primary); font-size:1.2rem;">Select a conversation</h3>
                                 <p>Choose a customer from the left panel to view and reply to messages.</p>
                             </div>
                         <?php endif; ?>

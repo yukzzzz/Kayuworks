@@ -77,9 +77,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <main class="auth-page">
         <section class="auth-card">
             <div class="auth-brand-wrap">
-                <div class="auth-logo-mark">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-                </div>
                 <div class="auth-brand">KAYUWORKS</div>
                 <p class="auth-subtitle">Handcrafted Rehal &amp; Woodcraft</p>
             </div>
@@ -140,7 +137,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 </div>
 
                 <div style="text-align: right; margin: -6px 0 20px;">
-                    <a href="forgot_password.php" style="font-size: 0.82rem; color: var(--walnut-600); text-decoration: none; font-weight: 600;">Forgot password?</a>
+                    <a href="forgot_password.php" style="font-size: 0.82rem; color: var(--accent-text); text-decoration: none; font-weight: 600;">Forgot password?</a>
                 </div>
 
                 <button type="submit" class="btn-primary btn-block" style="padding: 13px;">

@@ -224,7 +224,7 @@ $tabs = [
                                 </div>
                                 <div style="min-width: 0;">
                                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                                        <strong style="font-size:1rem; color:var(--espresso-900);"><?= e($order['display_name']); ?></strong>
+                                        <strong style="font-size:1rem; color:var(--text-primary);"><?= e($order['display_name']); ?></strong>
                                         <span class="badge <?= $order['is_custom'] ? 'badge-gold' : 'badge-neutral'; ?> badge-no-dot"><?= e($order['order_type']); ?></span>
                                     </div>
                                     <div class="order-meta">

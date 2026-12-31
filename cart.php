@@ -137,7 +137,7 @@ $grand_total = $subtotal + $shipping;
                                         <?php endif; ?>
                                     </div>
                                     <div style="min-width: 0;">
-                                        <strong style="font-size: 1rem; color: var(--espresso-900); display:block;"><?= e($item['product_name']); ?></strong>
+                                        <strong style="font-size: 1rem; color: var(--text-primary); display:block;"><?= e($item['product_name']); ?></strong>
                                         <div class="order-meta">
                                             <span>RM <?= number_format($item['price'], 2); ?> each</span>
                                             <span>•</span>

@@ -163,8 +163,8 @@ if ($res) {
                                 $uid = intval($u['user_id']);
                             ?>
                             <tr data-search="<?= e(strtolower($u['full_name'] . ' ' . $u['email'] . ' ' . $u['role'])); ?>">
-                                <td><strong style="color:var(--walnut-600);">#<?= $uid; ?></strong></td>
-                                <td style="font-weight:600; color:var(--espresso-900);"><?= e($u['full_name']); ?></td>
+                                <td><strong style="color:var(--accent-text);">#<?= $uid; ?></strong></td>
+                                <td style="font-weight:600; color:var(--text-primary);"><?= e($u['full_name']); ?></td>
                                 <td class="text-secondary"><?= e($u['email']); ?></td>
                                 <td>
                                     <span class="badge <?= $u['role'] === 'Admin' ? 'badge-gold' : 'badge-neutral'; ?> badge-no-dot">
