@@ -368,73 +368,61 @@ function buildRehalModel() {
     group.add(deckTrim);
 
     // ---------------------------------------------------------
-    // 2. TWO FOLDING SIDE LEGS (slightly splayed beneath deck)
+    // 2. INVERTED-V FOLDING LEGS + OUTER DIAGONAL SUPPORT BRACES (\/ /\)
     // ---------------------------------------------------------
-    const legDepth = 1.48;
-    const legThick = 0.072;
-    const splayRad = THREE.MathUtils.degToRad(9);
-    const legHeight = DECK_BOTTOM_Y / Math.cos(splayRad);
+    const legMats = [woodMaterial, woodMaterial, edgeMaterial, edgeMaterial, edgeMaterial, edgeMaterial];
 
-    // Extruded leg panel shape with gently rounded bottom corners & top pivot edge
-    const legShape = createRoundedRectShape(legDepth, legHeight, 0.09);
-    const legGeom = new THREE.ExtrudeGeometry(legShape, {
-        depth: legThick,
-        bevelEnabled: true,
-        bevelThickness: 0.007,
-        bevelSize: 0.007,
-        bevelSegments: 2,
-        curveSegments: 16,
-    });
-    legGeom.translate(0, 0, -legThick / 2);
-    // Rotate so wide panel faces outward along ±X
-    legGeom.rotateY(Math.PI / 2);
+    // Left & Right Main Legs (Inverted V: narrow near center top, splayed outward at feet)
+    const legDepth   = 1.36;
+    const legThick   = 0.072;
+    const topX       = 0.12;
+    const footX      = 0.46;
+    const dx         = footX - topX;
+    const dy         = DECK_BOTTOM_Y;
+    const mainLegLen = Math.hypot(dx, dy);
+    const mainAngle  = Math.atan2(dx, dy);
 
-    const legOffsetX = 0.88;
-    const legCenterY = DECK_BOTTOM_Y / 2;
+    const mainLegGeom = new THREE.BoxGeometry(legThick, mainLegLen, legDepth);
 
-    const leftLeg = new THREE.Mesh(legGeom, [woodMaterial, edgeMaterial]);
-    leftLeg.position.set(-legOffsetX, legCenterY, 0);
-    leftLeg.rotation.z = -splayRad;
+    const leftLeg = new THREE.Mesh(mainLegGeom, legMats);
+    leftLeg.position.set(-(topX + footX) / 2, DECK_BOTTOM_Y / 2, 0);
+    leftLeg.rotation.z = -mainAngle;
     leftLeg.castShadow = true;
     leftLeg.receiveShadow = true;
 
-    const rightLeg = new THREE.Mesh(legGeom, [woodMaterial, edgeMaterial]);
-    rightLeg.position.set(legOffsetX, legCenterY, 0);
-    rightLeg.rotation.z = splayRad;
+    const rightLeg = new THREE.Mesh(mainLegGeom, legMats);
+    rightLeg.position.set((topX + footX) / 2, DECK_BOTTOM_Y / 2, 0);
+    rightLeg.rotation.z = mainAngle;
     rightLeg.castShadow = true;
     rightLeg.receiveShadow = true;
 
-    // Subtle dark laser-cut horizontal notch accent on outer leg faces (matching ref photo 2)
-    const legDetailGeom = new THREE.BoxGeometry(0.012, 0.16, 0.36);
-    const leftDetail = new THREE.Mesh(legDetailGeom, edgeMaterial);
-    leftDetail.position.set(-legThick / 2 - 0.008, 0.14, 0);
-    leftLeg.add(leftDetail);
+    // Left & Right Outer Diagonal Support Braces (angled inward-downward from deck underside to main legs)
+    const braceDepth = 1.12;
+    const braceThick = 0.064;
+    const braceTopX  = 0.84;
+    const braceBotX  = 0.31;
+    const braceTopY  = DECK_BOTTOM_Y - 0.01;
+    const braceBotY  = 0.42;
+    const bdx        = braceTopX - braceBotX;
+    const bdy        = braceTopY - braceBotY;
+    const braceLen   = Math.hypot(bdx, bdy);
+    const braceAngle = Math.atan2(bdx, bdy);
 
-    const rightDetail = new THREE.Mesh(legDetailGeom, edgeMaterial);
-    rightDetail.position.set(legThick / 2 + 0.008, 0.14, 0);
-    rightLeg.add(rightDetail);
+    const braceGeom = new THREE.BoxGeometry(braceThick, braceLen, braceDepth);
 
-    group.add(leftLeg, rightLeg);
+    const leftBrace = new THREE.Mesh(braceGeom, legMats);
+    leftBrace.position.set(-(braceTopX + braceBotX) / 2, (braceTopY + braceBotY) / 2, 0);
+    leftBrace.rotation.z = braceAngle;
+    leftBrace.castShadow = true;
+    leftBrace.receiveShadow = true;
 
-    // Center folding under-brace / tab linking the underside of the deck (seen in ref photo 2)
-    const bracePanel = new THREE.Mesh(
-        new THREE.BoxGeometry(0.95, 0.24, 0.055),
-        [edgeMaterial, edgeMaterial, edgeMaterial, edgeMaterial, woodMaterial, woodMaterial]
-    );
-    bracePanel.position.set(0, DECK_BOTTOM_Y - 0.14, 0.14);
-    bracePanel.rotation.x = THREE.MathUtils.degToRad(16);
-    bracePanel.castShadow = true;
-    bracePanel.receiveShadow = true;
-    group.add(bracePanel);
+    const rightBrace = new THREE.Mesh(braceGeom, legMats);
+    rightBrace.position.set((braceTopX + braceBotX) / 2, (braceTopY + braceBotY) / 2, 0);
+    rightBrace.rotation.z = -braceAngle;
+    rightBrace.castShadow = true;
+    rightBrace.receiveShadow = true;
 
-    // Cross rail under the rear edge for structural sturdiness
-    const rearRail = new THREE.Mesh(
-        new THREE.BoxGeometry(legOffsetX * 2 - 0.04, 0.12, 0.055),
-        [edgeMaterial, edgeMaterial, edgeMaterial, edgeMaterial, woodMaterial, woodMaterial]
-    );
-    rearRail.position.set(0, DECK_BOTTOM_Y - 0.12, -0.52);
-    rearRail.castShadow = true;
-    group.add(rearRail);
+    group.add(leftLeg, rightLeg, leftBrace, rightBrace);
 
     // ---------------------------------------------------------
     // 3. FRONT HINGES (connecting horizontal deck & top reading board)
