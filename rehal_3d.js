@@ -1,21 +1,31 @@
-// rehal_3d.js — Interactive Three.js 3D Rehal Preview for KayuWorks
+// rehal_3d.js — Interactive Three.js 3D Preview of KayuWorks Modern Folding Table-Style Rehal
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const COLOR_PALETTES = {
-    'White':  { base: '#EFE8DC', vein: '#D9CFC0', groove: '#7B644F', rim: 'rgba(255, 252, 245, 0.7)' },
-    'Brown':  { base: '#7B4E2A', vein: '#533117', groove: '#2D180A', rim: 'rgba(220, 178, 130, 0.35)' },
-    'Maroon': { base: '#6D252B', vein: '#461419', groove: '#280A0D', rim: 'rgba(218, 155, 145, 0.3)' },
+    'White':  { base: '#F1ECE4', vein: '#DBD2C3', groove: '#2B1B12', rim: 'rgba(255, 252, 245, 0.55)' },
+    'Brown':  { base: '#7B4E2A', vein: '#533117', groove: '#231207', rim: 'rgba(220, 178, 130, 0.28)' },
+    'Maroon': { base: '#6D252B', vein: '#461419', groove: '#21070A', rim: 'rgba(218, 155, 145, 0.25)' },
 };
 
 const WOOD_SPECS = {
-    'Rubber Wood':         { roughness: 0.56, metalness: 0.03, bumpScale: 0.018, grainStrength: 0.42, knotCount: 2 },
+    'Rubber Wood':         { roughness: 0.56, metalness: 0.03, bumpScale: 0.016, grainStrength: 0.42, knotCount: 2 },
     'PVC Wood':            { roughness: 0.34, metalness: 0.06, bumpScale: 0.005, grainStrength: 0.14, knotCount: 0 },
-    'Premium Teak (Jati)': { roughness: 0.44, metalness: 0.05, bumpScale: 0.028, grainStrength: 0.78, knotCount: 4 },
+    'Premium Teak (Jati)': { roughness: 0.44, metalness: 0.05, bumpScale: 0.028, grainStrength: 0.80, knotCount: 4 },
 };
 
-const DEFAULT_CAM_POS = new THREE.Vector3(3.15, 2.25, 4.05);
-const DEFAULT_TARGET  = new THREE.Vector3(0, 0.9, 0);
+// Camera framed at front-right 3/4 view to show tilted engraved board,
+// front stopper ledge, slotted horizontal deck, rear kickstand, and folding legs.
+const DEFAULT_CAM_POS = new THREE.Vector3(2.95, 2.35, 3.65);
+const DEFAULT_TARGET  = new THREE.Vector3(0, 0.95, 0);
+
+// Physical dimensions (units ≈ 10cm scaled nicely for viewport)
+const BOARD_W       = 2.35;
+const BOARD_D       = 1.72;
+const BOARD_T       = 0.085;
+const DECK_BOTTOM_Y = 0.86;
+const DECK_TOP_Y    = DECK_BOTTOM_Y + BOARD_T;
+const TILT_RAD      = THREE.MathUtils.degToRad(32);
 
 let renderer = null;
 let scene = null;
@@ -25,6 +35,7 @@ let containerEl = null;
 let canvasEl = null;
 let rehalGroup = null;
 let woodMaterial = null;
+let edgeMaterial = null;
 let colorTex = null;
 let bumpTex = null;
 let engraveTex = null;
@@ -75,8 +86,7 @@ function createWoodTextures(colorName, woodName) {
     bCtx.fillStyle = '#808080';
     bCtx.fillRect(0, 0, size, size);
 
-    // Subtle lengthwise wood grain streaks & cathedral waves
-    const lineCount = woodName === 'PVC Wood' ? 40 : 120;
+    const lineCount = woodName === 'PVC Wood' ? 36 : 120;
     for (let i = 0; i < lineCount; i++) {
         const yBase = (i / lineCount) * size;
         const alpha = (0.08 + ((i * 37) % 100) / 100 * 0.34) * spec.grainStrength;
@@ -111,19 +121,16 @@ function createWoodTextures(colorName, woodName) {
         bCtx.stroke();
     }
 
-    // Subtle organic wood knots for natural timber
     for (let k = 0; k < spec.knotCount; k++) {
         const kx = 90 + ((k * 173) % (size - 180));
         const ky = 80 + ((k * 227) % (size - 160));
         const kr = 14 + (k % 3) * 8;
 
         for (let ring = 4; ring >= 1; ring--) {
-            const rx = kr * ring * 0.65;
-            const ry = kr * ring * 0.28;
             cCtx.strokeStyle = `rgba(${veinRgb.r},${veinRgb.g},${veinRgb.b},${0.16 * spec.grainStrength})`;
             cCtx.lineWidth = 1.6;
             cCtx.beginPath();
-            cCtx.ellipse(kx, ky, rx, ry, 0.08 * (k - 1), 0, Math.PI * 2);
+            cCtx.ellipse(kx, ky, kr * ring * 0.65, kr * ring * 0.28, 0.08 * (k - 1), 0, Math.PI * 2);
             cCtx.stroke();
         }
     }
@@ -131,15 +138,99 @@ function createWoodTextures(colorName, woodName) {
     const newColorTex = new THREE.CanvasTexture(cCanvas);
     newColorTex.wrapS = THREE.RepeatWrapping;
     newColorTex.wrapT = THREE.RepeatWrapping;
-    newColorTex.repeat.set(0.42, 0.42);
+    newColorTex.repeat.set(0.45, 0.45);
     newColorTex.colorSpace = THREE.SRGBColorSpace;
 
     const newBumpTex = new THREE.CanvasTexture(bCanvas);
     newBumpTex.wrapS = THREE.RepeatWrapping;
     newBumpTex.wrapT = THREE.RepeatWrapping;
-    newBumpTex.repeat.set(0.42, 0.42);
+    newBumpTex.repeat.set(0.45, 0.45);
 
     return { colorTex: newColorTex, bumpTex: newBumpTex, spec };
+}
+
+function drawIslamicStarMedallion(ctx, cx, cy, outerRadius, strokeColor) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = strokeColor;
+    ctx.fillStyle = strokeColor;
+    ctx.lineJoin = 'miter';
+
+    const sq = outerRadius * 1.414;
+
+    // 8-pointed Islamic Star (Rub el Hizb): two overlapping rotated squares
+    for (let i = 0; i < 2; i++) {
+        ctx.save();
+        ctx.rotate(i * (Math.PI / 4));
+
+        // Outer border square
+        ctx.lineWidth = 10;
+        ctx.globalAlpha = 0.92;
+        ctx.strokeRect(-sq / 2, -sq / 2, sq, sq);
+
+        // Inner parallel border square
+        ctx.lineWidth = 4.5;
+        ctx.globalAlpha = 0.78;
+        const innerSq = sq - 30;
+        ctx.strokeRect(-innerSq / 2, -innerSq / 2, innerSq, innerSq);
+
+        ctx.restore();
+    }
+
+    // Center ornamental double ring
+    ctx.globalAlpha = 0.88;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, outerRadius * 0.56, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.72;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, outerRadius * 0.47, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Stylized geometric calligraphy rosette inside the medallion
+    ctx.globalAlpha = 0.84;
+    ctx.lineWidth = 4;
+    const petalCount = 8;
+    for (let p = 0; p < petalCount; p++) {
+        const angle = (p * Math.PI * 2) / petalCount;
+        ctx.save();
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(0, -outerRadius * 0.12);
+        ctx.quadraticCurveTo(outerRadius * 0.16, -outerRadius * 0.28, 0, -outerRadius * 0.43);
+        ctx.quadraticCurveTo(-outerRadius * 0.16, -outerRadius * 0.28, 0, -outerRadius * 0.12);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // Central geometric flourish lines
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(0, 0, outerRadius * 0.14, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-outerRadius * 0.28, 0);
+    ctx.quadraticCurveTo(0, -outerRadius * 0.10, outerRadius * 0.28, 0);
+    ctx.moveTo(-outerRadius * 0.24, outerRadius * 0.11);
+    ctx.quadraticCurveTo(0, outerRadius * 0.22, outerRadius * 0.24, outerRadius * 0.11);
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
+
+    // 8 small accent dots in star points
+    ctx.globalAlpha = 0.85;
+    for (let p = 0; p < 8; p++) {
+        const a = (p * Math.PI) / 4;
+        const r = outerRadius * 0.82;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 5, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.restore();
 }
 
 function redrawEngraving(text, colorName) {
@@ -150,196 +241,244 @@ function redrawEngraving(text, colorName) {
 
     engraveCtx.clearRect(0, 0, w, h);
 
-    // Traditional carved geometric double-border frame
-    const pad = 42;
+    // Subtle outer hairline border matching laser-cut deck aesthetics
+    engraveCtx.globalAlpha = 0.22;
     engraveCtx.strokeStyle = pal.groove;
-    engraveCtx.globalAlpha = 0.55;
-    engraveCtx.lineWidth = 5;
-    engraveCtx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
-
-    engraveCtx.lineWidth = 2.5;
-    engraveCtx.strokeRect(pad + 16, pad + 16, w - (pad + 16) * 2, h - (pad + 16) * 2);
-
-    // Small decorative corner diamonds
-    const corners = [
-        [pad + 16, pad + 16],
-        [w - pad - 16, pad + 16],
-        [pad + 16, h - pad - 16],
-        [w - pad - 16, h - pad - 16],
-    ];
-    engraveCtx.fillStyle = pal.groove;
-    corners.forEach(([cx, cy]) => {
-        engraveCtx.beginPath();
-        engraveCtx.moveTo(cx, cy - 11);
-        engraveCtx.lineTo(cx + 11, cy);
-        engraveCtx.lineTo(cx, cy + 11);
-        engraveCtx.lineTo(cx - 11, cy);
-        engraveCtx.closePath();
-        engraveCtx.fill();
-    });
-
-    // Subtle top ornament arc / emblem
-    engraveCtx.globalAlpha = 0.45;
-    engraveCtx.beginPath();
-    engraveCtx.moveTo(w / 2 - 58, 118);
-    engraveCtx.lineTo(w / 2 - 14, 118);
-    engraveCtx.moveTo(w / 2 + 14, 118);
-    engraveCtx.lineTo(w / 2 + 58, 118);
     engraveCtx.lineWidth = 3;
-    engraveCtx.stroke();
+    engraveCtx.strokeRect(24, 24, w - 48, h - 48);
 
-    engraveCtx.beginPath();
-    engraveCtx.moveTo(w / 2, 106);
-    engraveCtx.lineTo(w / 2 + 10, 118);
-    engraveCtx.lineTo(w / 2, 130);
-    engraveCtx.lineTo(w / 2 - 10, 118);
-    engraveCtx.closePath();
-    engraveCtx.fill();
+    // Upper-center 8-pointed Islamic Star (Rub el Hizb) medallion (as seen in reference photo)
+    drawIslamicStarMedallion(engraveCtx, w / 2, h * 0.36, 178, pal.groove);
 
-    // Small KayuWorks emblem below when engraving is empty
-    const cleanText = (text || '').trim();
-    if (cleanText.length > 0) {
-        let fontSize = 96;
-        const maxWidth = w - 180;
-        engraveCtx.font = `700 ${fontSize}px Georgia, "Playfair Display", serif`;
-        while (fontSize > 34 && engraveCtx.measureText(cleanText).width > maxWidth) {
-            fontSize -= 4;
-            engraveCtx.font = `700 ${fontSize}px Georgia, "Playfair Display", serif`;
-        }
-
-        engraveCtx.textAlign = 'center';
-        engraveCtx.textBaseline = 'middle';
-        const textY = h * 0.54;
-
-        // Lower-right subtle highlight rim for debossed laser-carved look
-        engraveCtx.globalAlpha = 0.8;
-        engraveCtx.fillStyle = pal.rim;
-        engraveCtx.fillText(cleanText, w / 2 + 2.5, textY + 3);
-
-        // Main carved groove
-        engraveCtx.globalAlpha = 0.92;
-        engraveCtx.fillStyle = pal.groove;
-        engraveCtx.fillText(cleanText, w / 2, textY);
-    } else {
-        // Subtle traditional motif center diamond when no name entered
-        engraveCtx.globalAlpha = 0.34;
-        engraveCtx.strokeStyle = pal.groove;
-        engraveCtx.lineWidth = 4;
-        const cx = w / 2;
-        const cy = h * 0.55;
-        for (let r = 0; r < 2; r++) {
-            engraveCtx.save();
-            engraveCtx.translate(cx, cy);
-            engraveCtx.rotate(r * (Math.PI / 4));
-            engraveCtx.strokeRect(-42, -42, 84, 84);
-            engraveCtx.restore();
-        }
+    // Live laser-engraved name below the medallion (defaults to "My Rehal" when empty)
+    const displayText = (text || '').trim() || 'My Rehal';
+    let fontSize = 116;
+    const maxWidth = w - 140;
+    engraveCtx.font = `700 ${fontSize}px "Playfair Display", Georgia, serif`;
+    while (fontSize > 40 && engraveCtx.measureText(displayText).width > maxWidth) {
+        fontSize -= 4;
+        engraveCtx.font = `700 ${fontSize}px "Playfair Display", Georgia, serif`;
     }
+
+    engraveCtx.textAlign = 'center';
+    engraveCtx.textBaseline = 'middle';
+    const textY = h * 0.81;
+
+    // Subtle highlight edge for debossed laser-carved illusion
+    engraveCtx.globalAlpha = 0.6;
+    engraveCtx.fillStyle = pal.rim;
+    engraveCtx.fillText(displayText, w / 2 + 2, textY + 2.5);
+
+    // Main dark laser-carved lettering
+    engraveCtx.globalAlpha = (text || '').trim().length > 0 ? 0.94 : 0.72;
+    engraveCtx.fillStyle = pal.groove;
+    engraveCtx.fillText(displayText, w / 2, textY);
 
     engraveCtx.globalAlpha = 1;
     engraveTex.needsUpdate = true;
 }
 
-function createRehalBoardShape() {
-    // Traditional handcrafted rehal silhouette (centered on X = 0, Y = 0)
-    const hw = 1.02;  // half-width (total ~2.04)
-    const hh = 1.38;  // half-height (total ~2.76)
+function createRoundedRectShape(width, height, radius) {
+    const hw = width / 2;
+    const hh = height / 2;
+    const r = Math.min(radius, hw, hh);
+    const s = new THREE.Shape();
+    s.moveTo(-hw + r, -hh);
+    s.lineTo(hw - r, -hh);
+    s.quadraticCurveTo(hw, -hh, hw, -hh + r);
+    s.lineTo(hw, hh - r);
+    s.quadraticCurveTo(hw, hh, hw - r, hh);
+    s.lineTo(-hw + r, hh);
+    s.quadraticCurveTo(-hw, hh, -hw, hh - r);
+    s.lineTo(-hw, -hh + r);
+    s.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+    return s;
+}
 
-    const shape = new THREE.Shape();
-    // Bottom-left foot
-    shape.moveTo(-hw + 0.08, -hh);
-    shape.lineTo(-0.34, -hh);
-    // Curved bottom arch notch between feet
-    shape.quadraticCurveTo(-0.28, -hh + 0.24, 0, -hh + 0.30);
-    shape.quadraticCurveTo(0.28, -hh + 0.24, 0.34, -hh);
-    // Bottom-right foot
-    shape.lineTo(hw - 0.08, -hh);
-    shape.quadraticCurveTo(hw, -hh, hw, -hh + 0.12);
-
-    // Right edge curving slightly inward near pivot waist
-    shape.lineTo(hw, -0.35);
-    shape.quadraticCurveTo(hw - 0.04, 0, hw, 0.35);
-    shape.lineTo(hw, hh - 0.42);
-
-    // Ornate scalloped upper crest
-    shape.quadraticCurveTo(hw, hh - 0.16, hw - 0.24, hh - 0.12);
-    shape.quadraticCurveTo(0.46, hh - 0.10, 0.32, hh + 0.04);
-    shape.quadraticCurveTo(0.14, hh + 0.20, 0, hh + 0.22);
-    shape.quadraticCurveTo(-0.14, hh + 0.20, -0.32, hh + 0.04);
-    shape.quadraticCurveTo(-0.46, hh - 0.10, -hw + 0.24, hh - 0.12);
-    shape.quadraticCurveTo(-hw, hh - 0.16, -hw, hh - 0.42);
-
-    // Left edge back to bottom-left foot
-    shape.lineTo(-hw, 0.35);
-    shape.quadraticCurveTo(-hw + 0.04, 0, -hw, -0.35);
-    shape.lineTo(-hw, -hh + 0.12);
-    shape.quadraticCurveTo(-hw, -hh, -hw + 0.08, -hh);
-
-    return shape;
+function makePanelMesh(width, depth, thickness, cornerRadius, faceMat, sideMat) {
+    const shape = createRoundedRectShape(width, depth, cornerRadius);
+    const geom = new THREE.ExtrudeGeometry(shape, {
+        depth: thickness,
+        bevelEnabled: true,
+        bevelThickness: 0.008,
+        bevelSize: 0.008,
+        bevelSegments: 2,
+        curveSegments: 16,
+    });
+    // Lay flat on XZ plane: bottom at y = 0, top at y = thickness
+    geom.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geom, [faceMat, sideMat]);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
 }
 
 function buildRehalModel() {
     const group = new THREE.Group();
-    const shape = createRehalBoardShape();
-
-    const extrudeDepth = 0.11;
-    const bevel = 0.022;
-    const boardGeom = new THREE.ExtrudeGeometry(shape, {
-        depth: extrudeDepth,
-        bevelEnabled: true,
-        bevelThickness: bevel,
-        bevelSize: bevel,
-        bevelSegments: 3,
-        curveSegments: 24,
-    });
-    // Center geometry along Z so rotations pivot around its middle thickness
-    boardGeom.translate(0, 0, -extrudeDepth / 2);
 
     woodMaterial = new THREE.MeshStandardMaterial({
         color: 0xffffff,
         roughness: 0.56,
         metalness: 0.03,
-        bumpScale: 0.018,
+        bumpScale: 0.016,
     });
 
-    const boardAngle = THREE.MathUtils.degToRad(39);
+    // Authentic dark laser-cut wood edge (matching both reference photos)
+    edgeMaterial = new THREE.MeshStandardMaterial({
+        color: 0x2B1B12,
+        roughness: 0.78,
+        metalness: 0.04,
+    });
 
-    // Board A — Front-facing book rest (tilted back toward -Z, facing +Z/+Y)
-    const boardA = new THREE.Mesh(boardGeom, woodMaterial);
-    boardA.rotation.x = -boardAngle;
-    boardA.position.x = -0.004;
-    boardA.castShadow = true;
-    boardA.receiveShadow = true;
+    const slotMat = new THREE.MeshStandardMaterial({
+        color: 0x1E120B,
+        roughness: 0.85,
+        metalness: 0.02,
+    });
 
-    // Board B — Rear interlocking panel (tilted forward toward +Z, offset slightly on Z to avoid z-fighting)
-    const boardB = new THREE.Mesh(boardGeom, woodMaterial);
-    boardB.rotation.x = boardAngle;
-    boardB.position.set(0.004, 0, -0.002);
-    boardB.castShadow = true;
-    boardB.receiveShadow = true;
-
-    // Subtle brass dowel pins along the center interlocking hinge
     const brassMat = new THREE.MeshStandardMaterial({
         color: 0xC59B5F,
-        metalness: 0.78,
-        roughness: 0.28,
+        metalness: 0.76,
+        roughness: 0.30,
     });
-    const pinGeom = new THREE.CylinderGeometry(0.036, 0.036, 2.08, 16);
-    pinGeom.rotateZ(Math.PI / 2);
-    const pinMesh = new THREE.Mesh(pinGeom, brassMat);
-    pinMesh.castShadow = true;
 
-    const capGeom = new THREE.CylinderGeometry(0.056, 0.056, 0.04, 16);
-    capGeom.rotateZ(Math.PI / 2);
-    const capLeft = new THREE.Mesh(capGeom, brassMat);
-    capLeft.position.x = -1.045;
-    const capRight = new THREE.Mesh(capGeom, brassMat);
-    capRight.position.x = 1.045;
+    // ---------------------------------------------------------
+    // 1. HORIZONTAL BASE DECK (middle flat slotted platform)
+    // ---------------------------------------------------------
+    const deck = makePanelMesh(BOARD_W, BOARD_D, BOARD_T, 0.09, woodMaterial, edgeMaterial);
+    deck.position.set(0, DECK_BOTTOM_Y, 0);
+    group.add(deck);
 
-    // Carved engraving overlay plane flush on the front face of Board A (upper book-rest area)
+    // 3 dark angle-adjustment slots on top of horizontal deck
+    const slotPositionsZ = [-0.14, -0.34, -0.54];
+    slotPositionsZ.forEach((sz) => {
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.012, 0.055), slotMat);
+        slot.position.set(0, DECK_TOP_Y + 0.008, sz);
+        group.add(slot);
+    });
+
+    // Rectangular center cutout recess visible on the horizontal deck
+    const deckCutout = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.012, 0.38), slotMat);
+    deckCutout.position.set(0, DECK_TOP_Y + 0.008, 0.22);
+    group.add(deckCutout);
+
+    // Subtle dark front lip trim along deck front edge
+    const deckTrim = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W - 0.14, 0.018, 0.03), edgeMaterial);
+    deckTrim.position.set(0, DECK_BOTTOM_Y + BOARD_T / 2, BOARD_D / 2 + 0.006);
+    group.add(deckTrim);
+
+    // ---------------------------------------------------------
+    // 2. TWO FOLDING SIDE LEGS (slightly splayed beneath deck)
+    // ---------------------------------------------------------
+    const legDepth = 1.48;
+    const legThick = 0.072;
+    const splayRad = THREE.MathUtils.degToRad(9);
+    const legHeight = DECK_BOTTOM_Y / Math.cos(splayRad);
+
+    // Extruded leg panel shape with gently rounded bottom corners & top pivot edge
+    const legShape = createRoundedRectShape(legDepth, legHeight, 0.09);
+    const legGeom = new THREE.ExtrudeGeometry(legShape, {
+        depth: legThick,
+        bevelEnabled: true,
+        bevelThickness: 0.007,
+        bevelSize: 0.007,
+        bevelSegments: 2,
+        curveSegments: 16,
+    });
+    legGeom.translate(0, 0, -legThick / 2);
+    // Rotate so wide panel faces outward along ±X
+    legGeom.rotateY(Math.PI / 2);
+
+    const legOffsetX = 0.88;
+    const legCenterY = DECK_BOTTOM_Y / 2;
+
+    const leftLeg = new THREE.Mesh(legGeom, [woodMaterial, edgeMaterial]);
+    leftLeg.position.set(-legOffsetX, legCenterY, 0);
+    leftLeg.rotation.z = -splayRad;
+    leftLeg.castShadow = true;
+    leftLeg.receiveShadow = true;
+
+    const rightLeg = new THREE.Mesh(legGeom, [woodMaterial, edgeMaterial]);
+    rightLeg.position.set(legOffsetX, legCenterY, 0);
+    rightLeg.rotation.z = splayRad;
+    rightLeg.castShadow = true;
+    rightLeg.receiveShadow = true;
+
+    // Subtle dark laser-cut horizontal notch accent on outer leg faces (matching ref photo 2)
+    const legDetailGeom = new THREE.BoxGeometry(0.012, 0.16, 0.36);
+    const leftDetail = new THREE.Mesh(legDetailGeom, edgeMaterial);
+    leftDetail.position.set(-legThick / 2 - 0.008, 0.14, 0);
+    leftLeg.add(leftDetail);
+
+    const rightDetail = new THREE.Mesh(legDetailGeom, edgeMaterial);
+    rightDetail.position.set(legThick / 2 + 0.008, 0.14, 0);
+    rightLeg.add(rightDetail);
+
+    group.add(leftLeg, rightLeg);
+
+    // Center folding under-brace / tab linking the underside of the deck (seen in ref photo 2)
+    const bracePanel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.24, 0.055),
+        [edgeMaterial, edgeMaterial, edgeMaterial, edgeMaterial, woodMaterial, woodMaterial]
+    );
+    bracePanel.position.set(0, DECK_BOTTOM_Y - 0.14, 0.14);
+    bracePanel.rotation.x = THREE.MathUtils.degToRad(16);
+    bracePanel.castShadow = true;
+    bracePanel.receiveShadow = true;
+    group.add(bracePanel);
+
+    // Cross rail under the rear edge for structural sturdiness
+    const rearRail = new THREE.Mesh(
+        new THREE.BoxGeometry(legOffsetX * 2 - 0.04, 0.12, 0.055),
+        [edgeMaterial, edgeMaterial, edgeMaterial, edgeMaterial, woodMaterial, woodMaterial]
+    );
+    rearRail.position.set(0, DECK_BOTTOM_Y - 0.12, -0.52);
+    rearRail.castShadow = true;
+    group.add(rearRail);
+
+    // ---------------------------------------------------------
+    // 3. FRONT HINGES (connecting horizontal deck & top reading board)
+    // ---------------------------------------------------------
+    const hingeZ = BOARD_D / 2 - 0.04;
+    const hingeY = DECK_TOP_Y + 0.008;
+    const hingeGeom = new THREE.CylinderGeometry(0.022, 0.022, 0.24, 14);
+    hingeGeom.rotateZ(Math.PI / 2);
+    [-0.74, 0.74].forEach((hx) => {
+        const hinge = new THREE.Mesh(hingeGeom, brassMat);
+        hinge.position.set(hx, hingeY, hingeZ);
+        hinge.castShadow = true;
+        group.add(hinge);
+    });
+
+    // ---------------------------------------------------------
+    // 4. TILTED TOP READING BOARD + BOOK-STOPPER LEDGE
+    // ---------------------------------------------------------
+    const topPivot = new THREE.Group();
+    topPivot.position.set(0, hingeY, hingeZ);
+    topPivot.rotation.x = TILT_RAD;
+
+    const topBoard = makePanelMesh(BOARD_W, BOARD_D, BOARD_T, 0.09, woodMaterial, edgeMaterial);
+    // Shift backward from the front hinge so z goes from 0 (front) to -BOARD_D (top/rear)
+    topBoard.position.set(0, 0, -BOARD_D / 2);
+    topPivot.add(topBoard);
+
+    // Raised front book-stopper ledge along the front-bottom edge
+    const stopperMats = [edgeMaterial, edgeMaterial, edgeMaterial, edgeMaterial, woodMaterial, edgeMaterial];
+    const stopper = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W - 0.04, 0.135, 0.068), stopperMats);
+    stopper.position.set(0, BOARD_T + 0.064, -0.036);
+    stopper.castShadow = true;
+    stopper.receiveShadow = true;
+    topPivot.add(stopper);
+
+    // Crisp dark front accent strip along the stopper face (echoes ref photo 1 & 2)
+    const stopperTrim = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W - 0.06, 0.04, 0.01), edgeMaterial);
+    stopperTrim.position.set(0, BOARD_T + 0.065, 0.002);
+    topPivot.add(stopperTrim);
+
+    // Live laser-engraved artwork overlay on the tilted reading board
     engraveCanvas = document.createElement('canvas');
     engraveCanvas.width = 1024;
-    engraveCanvas.height = 512;
+    engraveCanvas.height = 768;
     engraveCtx = engraveCanvas.getContext('2d');
     engraveTex = new THREE.CanvasTexture(engraveCanvas);
     engraveTex.colorSpace = THREE.SRGBColorSpace;
@@ -350,19 +489,50 @@ function buildRehalModel() {
         transparent: true,
         depthWrite: false,
     });
-    const engravePlane = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 0.88), engraveMat);
-    engravePlane.position.set(0, 0.70, extrudeDepth / 2 + bevel + 0.004);
-    boardA.add(engravePlane);
+    const engravePlane = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W - 0.14, BOARD_D - 0.24), engraveMat);
+    engravePlane.rotation.x = -Math.PI / 2;
+    engravePlane.position.set(0, BOARD_T + 0.011, -BOARD_D / 2 - 0.05);
+    topPivot.add(engravePlane);
 
-    // Mirror subtle border on Board B back face too so 360° spin looks crafted from every angle
-    const backPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 0.88), engraveMat);
-    backPlane.position.set(0, 0.70, -(extrudeDepth / 2 + bevel + 0.004));
-    backPlane.rotation.y = Math.PI;
-    boardB.add(backPlane);
+    group.add(topPivot);
 
-    group.add(boardA, boardB, pinMesh, capLeft, capRight);
+    // ---------------------------------------------------------
+    // 5. ADJUSTABLE REAR KICKSTAND / PROP (flush between slot & board)
+    // ---------------------------------------------------------
+    const slotAnchor = new THREE.Vector3(0, DECK_TOP_Y + 0.004, -0.14);
+    const boardContactLocal = 0.96; // distance backward from hinge along top board underside
+    const boardAnchor = new THREE.Vector3(
+        0,
+        hingeY + boardContactLocal * Math.sin(TILT_RAD),
+        hingeZ - boardContactLocal * Math.cos(TILT_RAD)
+    );
 
-    // Compute grounded offset so bottom feet rest flush on y = 0
+    const delta = new THREE.Vector3().subVectors(boardAnchor, slotAnchor);
+    const propLen = delta.length();
+    const propMid = new THREE.Vector3().addVectors(slotAnchor, boardAnchor).multiplyScalar(0.5);
+    const propAngleX = Math.atan2(delta.z, delta.y);
+
+    const propFrame = new THREE.Group();
+    propFrame.position.copy(propMid);
+    propFrame.rotation.x = propAngleX;
+
+    const strutGeom = new THREE.BoxGeometry(0.085, propLen, 0.05);
+    const strutMats = [edgeMaterial, edgeMaterial, edgeMaterial, edgeMaterial, woodMaterial, woodMaterial];
+    [-0.32, 0.32].forEach((sx) => {
+        const strut = new THREE.Mesh(strutGeom, strutMats);
+        strut.position.x = sx;
+        strut.castShadow = true;
+        strut.receiveShadow = true;
+        propFrame.add(strut);
+    });
+    const propCross = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.085, 0.05), strutMats);
+    propCross.position.y = propLen * 0.25;
+    propCross.castShadow = true;
+    propFrame.add(propCross);
+
+    group.add(propFrame);
+
+    // Ensure feet sit flush on y = 0
     group.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(group);
     baseMinY = box.min.y;
@@ -407,14 +577,12 @@ function resizeRenderer() {
 function animate() {
     animFrameId = requestAnimationFrame(animate);
 
-    // Smooth A4 / A3 scale transition while keeping feet grounded on y = 0
     if (rehalGroup && Math.abs(targetScale - currentScale) > 0.001) {
         currentScale += (targetScale - currentScale) * 0.12;
         rehalGroup.scale.setScalar(currentScale);
         rehalGroup.position.y = -baseMinY * currentScale;
     }
 
-    // Smooth camera reset
     if (resettingCamera && camera && controls) {
         camera.position.lerp(DEFAULT_CAM_POS, 0.1);
         controls.target.lerp(DEFAULT_TARGET, 0.1);
@@ -465,23 +633,23 @@ window.KayuWorks3D = {
             controls.maxDistance = 8.5;
             controls.maxPolarAngle = Math.PI / 2 - 0.04;
             controls.autoRotate = true;
-            controls.autoRotateSpeed = 1.1;
+            controls.autoRotateSpeed = 1.0;
             controls.addEventListener('start', () => {
                 resettingCamera = false;
             });
 
             // Warm 3-point studio lighting
-            const hemiLight = new THREE.HemisphereLight(0xFFF6E6, 0x6F543D, 0.95);
+            const hemiLight = new THREE.HemisphereLight(0xFFF6E6, 0x6F543D, 0.98);
             scene.add(hemiLight);
 
             const keyLight = new THREE.DirectionalLight(0xFFEED2, 1.55);
-            keyLight.position.set(4.5, 6.5, 4.2);
+            keyLight.position.set(4.5, 6.8, 4.5);
             keyLight.castShadow = true;
             keyLight.shadow.mapSize.width = 1024;
             keyLight.shadow.mapSize.height = 1024;
             keyLight.shadow.camera.near = 1;
             keyLight.shadow.camera.far = 20;
-            const d = 3.2;
+            const d = 3.5;
             keyLight.shadow.camera.left = -d;
             keyLight.shadow.camera.right = d;
             keyLight.shadow.camera.top = d;
@@ -489,18 +657,18 @@ window.KayuWorks3D = {
             keyLight.shadow.bias = -0.0005;
             scene.add(keyLight);
 
-            const fillLight = new THREE.DirectionalLight(0xE8D8C3, 0.58);
+            const fillLight = new THREE.DirectionalLight(0xE8D8C3, 0.62);
             fillLight.position.set(-4.5, 3.0, -2.5);
             scene.add(fillLight);
 
-            const rimLight = new THREE.DirectionalLight(0xFFF2DC, 0.42);
+            const rimLight = new THREE.DirectionalLight(0xFFF2DC, 0.45);
             rimLight.position.set(0, 3.5, -5.0);
             scene.add(rimLight);
 
             // Soft ground shadow plane
             const floor = new THREE.Mesh(
                 new THREE.PlaneGeometry(14, 14),
-                new THREE.ShadowMaterial({ opacity: 0.22 })
+                new THREE.ShadowMaterial({ opacity: 0.24 })
             );
             floor.rotation.x = -Math.PI / 2;
             floor.position.y = 0;
@@ -557,5 +725,4 @@ window.KayuWorks3D = {
     },
 };
 
-// Notify custom_order.php once module finishes loading
 window.dispatchEvent(new CustomEvent('kayuworks3d:loaded'));
