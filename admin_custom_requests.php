@@ -1,37 +1,46 @@
 <?php
 session_start();
 require 'db_connect.php';
+require_once '_helpers.php';
 
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'Admin') {
-    header("Location: index.php"); exit();
-}
+require_admin($conn);
 
-$message = "";
+$message = null;
 
-// --- APPROVE & QUOTE: set price and update status ---
-if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['action'] == 'approve') {
-    $order_id   = intval($_POST['order_id']);
-    $set_price  = floatval($_POST['set_price']);
-    $sql = "UPDATE tbl_order SET status = 'Approved', total_amount = $set_price WHERE order_id = $order_id AND order_type = 'Custom'";
-    if ($conn->query($sql) === TRUE) {
-        $message = ['type' => 'success', 'text' => "Order #$order_id approved and quoted at RM " . number_format($set_price,2) . "."];
-    } else {
-        $message = ['type' => 'error', 'text' => 'Approval failed: ' . $conn->error];
+// --- APPROVE & QUOTE ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'approve') {
+    $order_id  = intval($_POST['order_id'] ?? 0);
+    $set_price = max(0, floatval($_POST['set_price'] ?? 0));
+
+    $stmt = $conn->prepare("UPDATE tbl_order SET status = 'Approved', total_amount = ? WHERE order_id = ? AND order_type = 'Custom'");
+    if ($stmt) {
+        $stmt->bind_param("di", $set_price, $order_id);
+        if ($stmt->execute()) {
+            $message = ['type' => 'success', 'text' => "Order #{$order_id} approved and quoted at RM " . number_format($set_price, 2) . "."];
+        } else {
+            $message = ['type' => 'error', 'text' => 'Approval failed.'];
+        }
+        $stmt->close();
     }
 }
 
-// --- REJECT: update status to Rejected ---
-if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['action'] == 'reject') {
-    $order_id = intval($_POST['order_id']);
-    $sql = "UPDATE tbl_order SET status = 'Rejected' WHERE order_id = $order_id AND order_type = 'Custom'";
-    if ($conn->query($sql) === TRUE) {
-        $message = ['type' => 'error', 'text' => "Order #$order_id has been rejected."];
-    } else {
-        $message = ['type' => 'error', 'text' => 'Rejection failed: ' . $conn->error];
+// --- REJECT ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reject') {
+    $order_id = intval($_POST['order_id'] ?? 0);
+
+    $stmt = $conn->prepare("UPDATE tbl_order SET status = 'Rejected' WHERE order_id = ? AND order_type = 'Custom'");
+    if ($stmt) {
+        $stmt->bind_param("i", $order_id);
+        if ($stmt->execute()) {
+            $message = ['type' => 'error', 'text' => "Order #{$order_id} has been rejected."];
+        } else {
+            $message = ['type' => 'error', 'text' => 'Rejection failed.'];
+        }
+        $stmt->close();
     }
 }
 
-// --- Fetch custom orders ---
+// --- Fetch custom quote requests from tbl_order ---
 $custom_orders = [];
 $res = $conn->query("SELECT o.order_id, u.full_name, o.total_amount, o.status, o.custom_notes, o.order_date
                      FROM tbl_order o
@@ -42,21 +51,23 @@ if ($res) {
     while ($row = $res->fetch_assoc()) $custom_orders[] = $row;
 }
 
-// --- Selected order for detail view ---
 $selected = null;
 if (isset($_GET['view'])) {
     $vid = intval($_GET['view']);
     foreach ($custom_orders as $co) {
-        if ($co['order_id'] == $vid) { $selected = $co; break; }
+        if (intval($co['order_id']) === $vid) {
+            $selected = $co;
+            break;
+        }
     }
 }
 if (!$selected && !empty($custom_orders)) {
-    $selected = $custom_orders[0]; // Default to first
+    $selected = $custom_orders[0];
 }
 
-// --- Parse custom_notes into parts ---
-function parseNotes($notes) {
-    $parts = ['size' => '—', 'wood' => '—', 'engraving' => '—'];
+function parseCustomRequestNotes($notes): array {
+    $parts = ['size' => '—', 'wood' => '—', 'engraving' => 'None'];
+    if (empty($notes)) return $parts;
     if (preg_match('/Size:\s*([^|]+)/', $notes, $m)) $parts['size'] = trim($m[1]);
     if (preg_match('/Wood:\s*([^|]+)/', $notes, $m)) $parts['wood'] = trim($m[1]);
     if (preg_match("/Engraving:\s*'([^']*)'/", $notes, $m)) $parts['engraving'] = trim($m[1]) ?: 'None';
@@ -71,154 +82,161 @@ function parseNotes($notes) {
     <title>KayuWorks Admin — Custom Requests</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <style>
-        .req-layout { display: flex; gap: 24px; align-items: flex-start; }
-        .req-list { width: 300px; flex-shrink: 0; }
-        .req-detail { flex: 1; }
-        .req-item {
-            background: white; border: 1px solid var(--wood-light); border-radius: 8px;
-            padding: 14px 16px; margin-bottom: 10px; cursor: pointer; transition: var(--transition);
-            border-left: 3px solid transparent;
+        .req-layout {
+            display: grid;
+            grid-template-columns: 310px minmax(0, 1fr);
+            gap: 22px;
+            align-items: start;
         }
-        .req-item:hover { border-left-color: var(--wood-accent); background: var(--wood-pale); }
-        .req-item.selected { border-left-color: var(--gold); background: var(--wood-pale); }
-        .req-item .req-name { font-weight: 600; color: var(--wood-deep); margin-bottom: 3px; }
-        .req-item .req-sub { font-size: 0.8rem; color: var(--text-light); }
-        .detail-table { width: 100%; border-collapse: collapse; margin: 14px 0; }
-        .detail-table th { background: var(--wood-pale); padding: 10px 14px; text-align: left; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-mid); border-bottom: 2px solid var(--wood-light); }
-        .detail-table td { padding: 12px 14px; border-bottom: 1px solid var(--wood-pale); font-size: 0.92rem; }
+        .req-item {
+            display: block;
+            text-decoration: none;
+            background: var(--surface);
+            border: 1px solid var(--wood-border);
+            border-left: 3px solid transparent;
+            border-radius: var(--radius);
+            padding: 14px 16px;
+            margin-bottom: 10px;
+            transition: var(--transition);
+        }
+        .req-item:hover {
+            border-left-color: var(--walnut-500);
+            box-shadow: var(--shadow-xs);
+        }
+        .req-item.selected {
+            border-left-color: var(--gold);
+            background: #FCF8F2;
+            border-color: rgba(197, 155, 95, 0.35);
+        }
+        @media (max-width: 900px) {
+            .req-layout {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 </head>
 <body>
     <?php include '_nav_admin.php'; ?>
 
     <div class="app-container">
-        <div class="main-content">
+        <main class="main-content">
+            <div class="content-inner">
 
-            <div class="page-header">
-                <div class="wood-ornament"></div>
-                <h2>Custom Requests</h2>
-                <p>Review, price, and approve or reject customer custom orders.</p>
-            </div>
-
-            <?php if (!empty($message)): ?>
-                <div class="msg-<?= $message['type']; ?>" style="max-width:900px; margin-bottom:20px;">
-                    <?= $message['type']=='success' ? '✓ ' : '⚠ '; ?><?= htmlspecialchars($message['text']); ?>
+                <div class="page-header page-header-row">
+                    <div>
+                        <div class="wood-ornament"></div>
+                        <h2>Custom Quote Requests</h2>
+                        <p>Review legacy custom order requests, set pricing, and approve or decline.</p>
+                    </div>
+                    <a href="admin_orders.php" class="btn-outline btn-sm">View Paid Custom Orders</a>
                 </div>
-            <?php endif; ?>
 
-            <?php if (empty($custom_orders)): ?>
-                <div class="card" style="max-width:500px; text-align:center; padding:48px;">
-                    <div style="font-size:3rem; margin-bottom:12px;">📋</div>
-                    <p style="color:var(--text-light);">No custom requests yet.</p>
-                </div>
-            <?php else: ?>
+                <?php if (!empty($message)): ?>
+                    <div class="msg-<?= e($message['type']); ?>">
+                        <?= e($message['text']); ?>
+                    </div>
+                <?php endif; ?>
 
-            <div class="req-layout">
-
-                <!-- Left: Request List -->
-                <div class="req-list">
-                    <p style="font-size:0.78rem; font-weight:600; text-transform:uppercase; letter-spacing:1px; color:var(--text-light); margin-bottom:12px;">All Requests</p>
-                    <?php foreach ($custom_orders as $co):
-                        $s = $co['status'];
-                        $color = ($s=='Approved') ? '#155724' : ($s=='Rejected' ? '#721C24' : '#856404');
-                        $bg    = ($s=='Approved') ? '#D4EDDA' : ($s=='Rejected' ? '#F8D7DA' : '#FFF3CD');
-                        $isSelected = $selected && $selected['order_id'] == $co['order_id'];
-                    ?>
-                    <a href="admin_custom_requests.php?view=<?= $co['order_id']; ?>" style="text-decoration:none;">
-                        <div class="req-item <?= $isSelected ? 'selected' : ''; ?>">
-                            <div class="req-name">Request by <?= htmlspecialchars($co['full_name']); ?></div>
-                            <div class="req-sub">
-                                #<?= str_pad($co['order_id'],2,'0',STR_PAD_LEFT); ?> &nbsp;·&nbsp;
-                                <span style="background:<?=$bg?>;color:<?=$color?>;padding:2px 8px;border-radius:10px;font-size:0.72rem;font-weight:600;"><?= $s; ?></span>
-                            </div>
+                <?php if (empty($custom_orders)): ?>
+                    <div class="empty-state">
+                        <div class="empty-state-icon">
+                            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                         </div>
-                    </a>
-                    <?php endforeach; ?>
-                </div>
-
-                <!-- Right: Detail Panel -->
-                <?php if ($selected):
-                    $parts = parseNotes($selected['custom_notes']);
-                    $isPending = !in_array($selected['status'], ['Approved', 'Rejected']);
-                ?>
-                <div class="req-detail">
-                    <div class="card">
-                        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px; padding-bottom:14px; border-bottom:1px solid var(--wood-pale);">
-                            <div>
-                                <h3 style="font-family:'Playfair Display',serif; color:var(--wood-deep); font-size:1.2rem; margin-bottom:4px;">
-                                    Request by <?= htmlspecialchars($selected['full_name']); ?>
-                                </h3>
-                                <span style="font-size:0.82rem; color:var(--text-light);">Order #<?= str_pad($selected['order_id'],2,'0',STR_PAD_LEFT); ?> &nbsp;·&nbsp; <?= date('d M Y', strtotime($selected['created_at'])); ?></span>
+                        <h3>No custom quote requests</h3>
+                        <p>Direct custom rehal purchases appear under Orders → Custom Rehal Orders.</p>
+                        <a href="admin_orders.php" class="btn-primary btn-sm">Open Orders</a>
+                    </div>
+                <?php else: ?>
+                    <div class="req-layout">
+                        <div>
+                            <div class="text-muted" style="font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:10px;">
+                                All Requests (<?= count($custom_orders); ?>)
                             </div>
-                        </div>
-
-                        <!-- Specs table -->
-                        <table class="detail-table">
-                            <thead>
-                                <tr>
-                                    <th>Detail</th>
-                                    <th>Size</th>
-                                    <th>Material</th>
-                                    <th>Engraving</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><strong>#<?= str_pad($selected['order_id'],2,'0',STR_PAD_LEFT); ?></strong></td>
-                                    <td><?= htmlspecialchars($parts['size']); ?></td>
-                                    <td><?= htmlspecialchars($parts['wood']); ?></td>
-                                    <td><?= htmlspecialchars($parts['engraving']); ?></td>
-                                </tr>
-                            </tbody>
-                        </table>
-
-                        <?php if ($isPending): ?>
-                        <!-- Set Price + Action Buttons -->
-                        <div style="margin-top:20px; padding-top:20px; border-top:1px solid var(--wood-pale);">
-                            <p style="font-weight:600; color:var(--text-mid); margin-bottom:12px;">Set Final Quote Price:</p>
-                            <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-                                <form method="POST" action="admin_custom_requests.php?view=<?= $selected['order_id']; ?>" style="display:flex; gap:10px; align-items:center; flex:1; min-width:250px;">
-                                    <input type="hidden" name="action" value="approve">
-                                    <input type="hidden" name="order_id" value="<?= $selected['order_id']; ?>">
-                                    <div style="position:relative; flex:1;">
-                                        <span style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--wood-med); font-weight:600;">RM</span>
-                                        <input type="number" name="set_price" placeholder="0.00" step="0.01" min="0" required
-                                               style="padding-left:40px; margin:0; width:100%;">
+                            <?php foreach ($custom_orders as $co):
+                                $isSelected = $selected && intval($selected['order_id']) === intval($co['order_id']);
+                                $badge = status_badge_class($co['status']);
+                            ?>
+                                <a href="admin_custom_requests.php?view=<?= intval($co['order_id']); ?>" class="req-item <?= $isSelected ? 'selected' : ''; ?>">
+                                    <div style="font-weight:700; color:var(--espresso-900); margin-bottom:4px;"><?= e($co['full_name']); ?></div>
+                                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                        <span class="text-muted" style="font-size:0.78rem;">#<?= str_pad($co['order_id'], 2, '0', STR_PAD_LEFT); ?></span>
+                                        <span class="badge <?= $badge; ?>"><?= e($co['status']); ?></span>
                                     </div>
-                                    <button type="submit" class="btn-primary" style="white-space:nowrap;">✓ Approve & Quote</button>
-                                </form>
-
-                                <form method="POST" action="admin_custom_requests.php?view=<?= $selected['order_id']; ?>">
-                                    <input type="hidden" name="action" value="reject">
-                                    <input type="hidden" name="order_id" value="<?= $selected['order_id']; ?>">
-                                    <button type="submit" class="btn-outline" style="color:var(--danger); border-color:var(--danger); white-space:nowrap;" onclick="return confirm('Reject this custom request?')">✕ Reject</button>
-                                </form>
-                            </div>
+                                </a>
+                            <?php endforeach; ?>
                         </div>
 
-                        <?php else: ?>
-                        <!-- Already processed -->
-                        <div style="margin-top:20px; padding:16px; background:var(--wood-pale); border-radius:8px; text-align:center;">
-                            <?php if ($selected['status'] == 'Approved'): ?>
-                                <div style="color:#155724; font-weight:600; margin-bottom:4px;">✓ Approved — Quoted at RM <?= number_format($selected['total_amount'],2); ?></div>
-                                <div style="font-size:0.85rem; color:var(--text-light);">This request has been approved and the customer has been quoted.</div>
+                        <?php if ($selected):
+                            $parts     = parseCustomRequestNotes($selected['custom_notes']);
+                            $isPending = !in_array($selected['status'], ['Approved', 'Rejected'], true);
+                        ?>
+                        <div class="card">
+                            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding-bottom:16px; margin-bottom:18px; border-bottom:1px solid var(--wood-border);">
+                                <div>
+                                    <h3 class="card-title">Request by <?= e($selected['full_name']); ?></h3>
+                                    <p class="text-muted" style="font-size:0.84rem;">
+                                        Order #<?= str_pad($selected['order_id'], 2, '0', STR_PAD_LEFT); ?> · <?= date('d M Y', strtotime($selected['order_date'])); ?>
+                                    </p>
+                                </div>
+                                <span class="badge <?= status_badge_class($selected['status']); ?>"><?= e($selected['status']); ?></span>
+                            </div>
+
+                            <div class="table-wrapper" style="box-shadow:none; margin-bottom:20px;">
+                                <table style="min-width:0;">
+                                    <thead>
+                                        <tr>
+                                            <th>Size</th>
+                                            <th>Material</th>
+                                            <th>Engraving</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td style="font-weight:600;"><?= e($parts['size']); ?></td>
+                                            <td style="font-weight:600;"><?= e($parts['wood']); ?></td>
+                                            <td style="font-weight:600;"><?= e($parts['engraving']); ?></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <?php if ($isPending): ?>
+                                <div style="padding-top:16px; border-top:1px solid var(--wood-border);">
+                                    <label style="display:block; font-size:0.82rem; font-weight:700; color:var(--text-secondary); margin-bottom:10px;">Set Final Quote Price (RM)</label>
+                                    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                                        <form method="POST" action="admin_custom_requests.php?view=<?= intval($selected['order_id']); ?>" style="display:flex; gap:10px; flex:1; min-width:240px;">
+                                            <input type="hidden" name="action" value="approve">
+                                            <input type="hidden" name="order_id" value="<?= intval($selected['order_id']); ?>">
+                                            <input type="number" name="set_price" placeholder="0.00" step="0.01" min="0" required style="flex:1;">
+                                            <button type="submit" class="btn-primary">Approve &amp; Quote</button>
+                                        </form>
+
+                                        <form method="POST" action="admin_custom_requests.php?view=<?= intval($selected['order_id']); ?>" onsubmit="return confirm('Reject this custom request?');">
+                                            <input type="hidden" name="action" value="reject">
+                                            <input type="hidden" name="order_id" value="<?= intval($selected['order_id']); ?>">
+                                            <button type="submit" class="btn-danger-outline">Reject</button>
+                                        </form>
+                                    </div>
+                                </div>
                             <?php else: ?>
-                                <div style="color:#721C24; font-weight:600; margin-bottom:4px;">✕ Request Rejected</div>
-                                <div style="font-size:0.85rem; color:var(--text-light);">This custom request has been declined.</div>
+                                <div class="msg-<?= $selected['status'] === 'Approved' ? 'success' : 'error'; ?>" style="margin-bottom:0;">
+                                    <?php if ($selected['status'] === 'Approved'): ?>
+                                        Approved and quoted at <strong>RM <?= number_format($selected['total_amount'], 2); ?></strong>.
+                                    <?php else: ?>
+                                        This custom request has been rejected.
+                                    <?php endif; ?>
+                                </div>
                             <?php endif; ?>
                         </div>
                         <?php endif; ?>
                     </div>
-                </div>
                 <?php endif; ?>
 
             </div>
-            <?php endif; ?>
-
-        </div>
+        </main>
     </div>
 </body>
 </html>

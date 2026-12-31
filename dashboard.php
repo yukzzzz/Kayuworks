@@ -1,41 +1,59 @@
-<?php 
+<?php
 session_start();
-
-if (!isset($_SESSION['user_id'])) {
-    header("Location: index.php");
-    exit();
-}
-
 require 'db_connect.php';
+require_once '_helpers.php';
 
-$user_id = $_SESSION['user_id'];
+$user_id = require_login($conn);
 
-// --- Orders In Progress (Processing or Shipped) ---
+// --- Orders In Progress (Standard + Custom) ---
 $in_progress = 0;
-$res = $conn->query("SELECT COUNT(*) as cnt FROM tbl_order 
-                     WHERE user_id = $user_id 
-                     AND status IN ('Processing', 'Paid', 'Shipped')");
-if ($res && $row = $res->fetch_assoc()) {
-    $in_progress = $row['cnt'];
+$stmt = $conn->prepare("SELECT
+    (SELECT COUNT(*) FROM tbl_order WHERE user_id = ? AND status IN ('Processing', 'Paid', 'Shipped')) +
+    (SELECT COUNT(*) FROM tbl_custom_order WHERE user_id = ? AND status IN ('Processing', 'Paid', 'Shipped'))
+    AS cnt");
+if ($stmt) {
+    $stmt->bind_param("ii", $user_id, $user_id);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    if ($res && $row = $res->fetch_assoc()) {
+        $in_progress = intval($row['cnt']);
+    }
+    $stmt->close();
 }
 
-// --- Completed Orders (Delivered) ---
+// --- Completed Orders (Standard + Custom) ---
 $completed = 0;
-$res = $conn->query("SELECT COUNT(*) as cnt FROM tbl_order 
-                     WHERE user_id = $user_id 
-                     AND status = 'Delivered'");
-if ($res && $row = $res->fetch_assoc()) {
-    $completed = $row['cnt'];
+$stmt = $conn->prepare("SELECT
+    (SELECT COUNT(*) FROM tbl_order WHERE user_id = ? AND status = 'Delivered') +
+    (SELECT COUNT(*) FROM tbl_custom_order WHERE user_id = ? AND status = 'Delivered')
+    AS cnt");
+if ($stmt) {
+    $stmt->bind_param("ii", $user_id, $user_id);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    if ($res && $row = $res->fetch_assoc()) {
+        $completed = intval($row['cnt']);
+    }
+    $stmt->close();
 }
 
-// --- Total Spent ---
-$total_spent = 0;
-$res = $conn->query("SELECT SUM(total_amount) as total FROM tbl_order 
-                     WHERE user_id = $user_id 
-                     AND status != 'Cancelled'");
-if ($res && $row = $res->fetch_assoc()) {
-    $total_spent = $row['total'] ?? 0;
+// --- Total Spent (Standard + Custom, excluding Cancelled / Rejected) ---
+$total_spent = 0.00;
+$stmt = $conn->prepare("SELECT
+    COALESCE((SELECT SUM(total_amount) FROM tbl_order WHERE user_id = ? AND status NOT IN ('Cancelled', 'Rejected')), 0) +
+    COALESCE((SELECT SUM(total_amount) FROM tbl_custom_order WHERE user_id = ? AND status NOT IN ('Cancelled', 'Rejected')), 0)
+    AS total");
+if ($stmt) {
+    $stmt->bind_param("ii", $user_id, $user_id);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    if ($res && $row = $res->fetch_assoc()) {
+        $total_spent = floatval($row['total']);
+    }
+    $stmt->close();
 }
+
+$first_name = explode(' ', trim($_SESSION['full_name'] ?? 'Customer'))[0];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -45,105 +63,199 @@ if ($res && $row = $res->fetch_assoc()) {
     <title>KayuWorks — Dashboard</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <style>
-        .flex-row {
-            display: flex;
+        .dash-two-col {
+            display: grid;
+            grid-template-columns: 1.15fr 1fr;
             gap: 20px;
-            max-width: 950px;
-            flex-wrap: wrap;
-            align-items: stretch; /* Makes side-by-side cards equal height */
+            margin-bottom: 24px;
         }
-        .flex-row > .card {
-            flex: 1;
-            min-width: 300px;
+        .quick-action-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
         }
-
-        /* --- Story & Image Box Styling --- */
-        .story-box {
-            flex: 1.5; /* Gives the text a bit more width than the image */
-            background: #fff;
-            padding: 30px;
-            border-radius: 8px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-            border: 1px solid #eee;
-            border-left: 4px solid var(--wood-deep, #5c4033);
+        .quick-action-tile {
             display: flex;
-            flex-direction: column;
-            min-width: 300px;
+            align-items: center;
+            gap: 12px;
+            padding: 15px 16px;
+            border-radius: var(--radius);
+            border: 1px solid var(--wood-border);
+            background: var(--bg-subtle);
+            text-decoration: none;
+            color: var(--espresso-900);
+            transition: var(--transition);
         }
-
-        .image-box {
-            flex: 1;
-            background: #e9e4df;
-            border-radius: 8px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-            border: 1px solid #eee;
+        .quick-action-tile:hover {
+            background: var(--surface);
+            border-color: var(--gold);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-sm);
+        }
+        .quick-action-tile.featured {
+            grid-column: 1 / -1;
+            background: linear-gradient(135deg, var(--walnut-600), var(--espresso-900));
+            color: #fff;
+            border-color: transparent;
+        }
+        .quick-action-tile.featured:hover {
+            box-shadow: var(--shadow-md);
+        }
+        .tile-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: var(--surface);
+            color: var(--walnut-600);
             display: flex;
             align-items: center;
             justify-content: center;
-            overflow: hidden;
-            min-width: 250px;
+            flex-shrink: 0;
+            box-shadow: var(--shadow-xs);
         }
-        
-        .image-box img {
+        .quick-action-tile.featured .tile-icon {
+            background: rgba(197, 155, 95, 0.22);
+            color: var(--gold-light);
+            box-shadow: none;
+        }
+        .tile-title {
+            font-weight: 700;
+            font-size: 0.9rem;
+            display: block;
+        }
+        .tile-sub {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            display: block;
+        }
+        .quick-action-tile.featured .tile-sub {
+            color: rgba(246, 243, 238, 0.75);
+        }
+
+        .location-img {
+            width: 100%;
+            height: 155px;
+            border-radius: var(--radius);
+            overflow: hidden;
+            margin-bottom: 14px;
+            border: 1px solid var(--wood-border);
+        }
+        .location-img img {
             width: 100%;
             height: 100%;
-            object-fit: cover; /* Ensures the image beautifully fills the box without stretching */
+            object-fit: cover;
         }
-        
-        /* Story Tabs */
+
+        /* Editorial Story Section */
+        .story-section {
+            display: grid;
+            grid-template-columns: 1.4fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+            align-items: stretch;
+        }
+        .story-card {
+            display: flex;
+            flex-direction: column;
+            border-left: 4px solid var(--gold);
+        }
         .story-tabs {
             display: flex;
-            gap: 15px;
-            margin-bottom: 20px;
-            border-bottom: 2px solid #eaeaea;
-            padding-bottom: 10px;
-            overflow-x: auto;
+            gap: 6px;
+            flex-wrap: wrap;
+            border-bottom: 1px solid var(--wood-border);
+            padding-bottom: 12px;
+            margin-bottom: 18px;
         }
         .story-tab-btn {
-            background: none;
-            border: none;
-            font-family: 'DM Sans', sans-serif;
+            background: var(--bg-subtle);
+            border: 1px solid transparent;
+            border-radius: var(--radius-pill);
+            padding: 6px 14px;
+            font-family: var(--font-sans);
+            font-size: 0.8rem;
             font-weight: 600;
-            color: #aaa;
+            color: var(--text-secondary);
             cursor: pointer;
-            padding: 5px 5px;
-            transition: 0.3s;
-            white-space: nowrap;
-            font-size: 0.9rem;
+            transition: var(--transition);
         }
         .story-tab-btn:hover {
-            color: var(--wood-med, #8b5e3c);
+            color: var(--espresso-900);
+            border-color: var(--wood-border-md);
         }
         .story-tab-btn.active {
-            color: var(--wood-deep, #5c4033);
-            border-bottom: 2px solid var(--wood-deep, #5c4033);
-            margin-bottom: -12px;
+            background: var(--espresso-900);
+            color: #fff;
         }
         .story-tab-pane {
             display: none;
-            flex: 1; 
-            animation: fadeIn 0.4s ease;
+            animation: fadeIn 0.3s ease;
         }
         .story-tab-pane.active {
             display: block;
         }
         .story-tab-pane p {
-            line-height: 1.8;
-            color: var(--text-light, #555);
-            margin-bottom: 15px;
-            font-size: 0.95rem;
-            text-align: justify;
+            color: var(--text-secondary);
+            line-height: 1.75;
+            font-size: 0.92rem;
+            margin-bottom: 12px;
         }
         .story-tab-pane p:last-child {
             margin-bottom: 0;
         }
-        
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(5px); }
-            to { opacity: 1; transform: translateY(0); }
+        .story-hero-photo {
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+            border: 1px solid var(--wood-border);
+            box-shadow: var(--shadow-sm);
+            min-height: 280px;
+        }
+        .story-hero-photo img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 18px;
+        }
+        .gallery-card {
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+            border: 1px solid var(--wood-border);
+            box-shadow: var(--shadow-sm);
+            aspect-ratio: 4 / 3;
+            background: var(--wood-pale);
+        }
+        .gallery-card img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transition: transform 0.5s ease;
+        }
+        .gallery-card:hover img {
+            transform: scale(1.04);
+        }
+
+        @media (max-width: 960px) {
+            .dash-two-col,
+            .story-section {
+                grid-template-columns: 1fr;
+            }
+            .gallery-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+        @media (max-width: 600px) {
+            .quick-action-grid,
+            .gallery-grid {
+                grid-template-columns: 1fr;
+            }
         }
     </style>
 </head>
@@ -151,140 +263,203 @@ if ($res && $row = $res->fetch_assoc()) {
     <?php include '_nav.php'; ?>
 
     <div class="app-container">
-        <div class="main-content">
+        <main class="main-content">
+            <div class="content-inner">
 
-            <div class="page-header">
-                <div class="wood-ornament"></div>
-                <h2>Welcome back, <?= htmlspecialchars($_SESSION['full_name']); ?></h2>
-                <p>Here's an overview of your KayuWorks account.</p>
-            </div>
+                <!-- Welcome Hero -->
+                <section class="hero-banner">
+                    <div>
+                        <div class="hero-eyebrow">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                            KayuWorks Atelier
+                        </div>
+                        <h2>Welcome back, <?= e($first_name); ?></h2>
+                        <p>Explore heirloom-quality handcrafted rehal and solid wooden pieces, or design a bespoke engraving tailored to your home.</p>
+                    </div>
+                    <div class="hero-actions">
+                        <a href="product_detail.php" class="btn-gold">Browse Catalog</a>
+                        <a href="custom_order.php" class="btn-ghost-light">Design Custom Rehal</a>
+                    </div>
+                </section>
 
-            <div class="card-grid" style="margin-bottom: 32px; max-width: 950px;">
-                <div class="stat-card">
-                    <h3><?= $in_progress; ?></h3>
-                    <p>Orders In Progress</p>
-                    <?php if ($in_progress > 0): ?>
-                        <a href="order.php" style="font-size:0.78rem; color:var(--gold); font-weight:600; text-decoration:none; margin-top:8px; display:inline-block;">View →</a>
-                    <?php endif; ?>
-                </div>
+                <!-- KPI Stats -->
+                <section class="card-grid" style="margin-bottom: 24px;">
+                    <div class="stat-card">
+                        <div class="stat-card-top">
+                            <span class="stat-label">In Progress</span>
+                            <div class="stat-icon">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            </div>
+                        </div>
+                        <div class="stat-value"><?= $in_progress; ?></div>
+                        <a href="order.php" class="stat-link">
+                            Track active orders
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                        </a>
+                    </div>
 
-                <div class="stat-card">
-                    <h3><?= $completed; ?></h3>
-                    <p>Completed Orders</p>
-                    <?php if ($completed > 0): ?>
-                        <a href="order.php" style="font-size:0.78rem; color:var(--gold); font-weight:600; text-decoration:none; margin-top:8px; display:inline-block;">View →</a>
-                    <?php endif; ?>
-                </div>
+                    <div class="stat-card">
+                        <div class="stat-card-top">
+                            <span class="stat-label">Completed Orders</span>
+                            <div class="stat-icon success">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                            </div>
+                        </div>
+                        <div class="stat-value"><?= $completed; ?></div>
+                        <a href="order.php" class="stat-link">
+                            View order history
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                        </a>
+                    </div>
 
-                <div class="stat-card">
-                    <h3>RM <?= number_format($total_spent, 2); ?></h3>
-                    <p>Total Spent</p>
-                </div>
-            </div>
+                    <div class="stat-card">
+                        <div class="stat-card-top">
+                            <span class="stat-label">Total Spent</span>
+                            <div class="stat-icon espresso">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+                            </div>
+                        </div>
+                        <div class="stat-value">RM <?= number_format($total_spent, 2); ?></div>
+                        <span class="text-muted" style="font-size:0.78rem;">Across standard &amp; custom orders</span>
+                    </div>
+                </section>
 
-            <div class="flex-row" style="margin-bottom: 40px;">
-                <div class="card">
-                    <h3 style="font-family: 'Playfair Display', serif; color: var(--wood-deep); margin-bottom: 6px;">Quick Actions</h3>
-                    <p style="color: var(--text-light); font-size: 0.9rem; margin-bottom: 20px;">Jump straight into what you need.</p>
-                    <div class="quick-actions" style="display: flex; flex-direction: column; gap: 20px;">
-                        <a href="product_detail.php" class="btn-primary" style="text-align: center; height: 80px;">🪵 Browse Catalog</a>
-                        <div style="display: flex; gap: 10px;">
-                            <a href="custom_order.php" class="btn-outline" style="flex: 1; text-align: center;">✏ Custom Rehal</a>
-                            <a href="order.php" class="btn-outline" style="flex: 1; text-align: center;">📦 My Orders</a>
+                <!-- Quick Actions & Workshop Location -->
+                <section class="dash-two-col">
+                    <div class="card">
+                        <h3 class="card-title">Quick Actions</h3>
+                        <p class="card-subtitle">Jump straight into crafting or managing your orders.</p>
+
+                        <div class="quick-action-grid">
+                            <a href="product_detail.php" class="quick-action-tile featured">
+                                <div class="tile-icon">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+                                </div>
+                                <div>
+                                    <span class="tile-title">Browse Full Catalog</span>
+                                    <span class="tile-sub">Ready-made rehal, furniture &amp; gift pieces</span>
+                                </div>
+                            </a>
+
+                            <a href="custom_order.php" class="quick-action-tile">
+                                <div class="tile-icon">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+                                </div>
+                                <div>
+                                    <span class="tile-title">Custom Rehal</span>
+                                    <span class="tile-sub">Live configurator</span>
+                                </div>
+                            </a>
+
+                            <a href="order.php" class="quick-action-tile">
+                                <div class="tile-icon">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                                </div>
+                                <div>
+                                    <span class="tile-title">My Orders</span>
+                                    <span class="tile-sub">Track shipments</span>
+                                </div>
+                            </a>
+
+                            <a href="cart.php" class="quick-action-tile">
+                                <div class="tile-icon">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+                                </div>
+                                <div>
+                                    <span class="tile-title">Shopping Cart</span>
+                                    <span class="tile-sub">Checkout items</span>
+                                </div>
+                            </a>
+
+                            <a href="support.php" class="quick-action-tile">
+                                <div class="tile-icon">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                                </div>
+                                <div>
+                                    <span class="tile-title">Message Us</span>
+                                    <span class="tile-sub">Ask our craftsmen</span>
+                                </div>
+                            </a>
                         </div>
                     </div>
-                </div>
 
-                <div class="card">
-                    <h3 style="font-family: 'Playfair Display', serif; color: var(--wood-deep); margin-bottom: 6px;">📍 Locate Us</h3>
-                    <p style="color: var(--text-light); font-size: 0.9rem; margin-bottom: 20px;">Want to see our craftsmanship in person or discuss a custom piece? Drop by our workshop!</p>
-                    
-                    <div style="border-radius: 8px; margin-bottom: 15px; overflow: hidden; height: 150px; background: #f4f4f4;">
-                        <img src="locate.jpg" alt="KayuWorks Studio Location" style="width: 100%; height: 100%; object-fit: cover;">
+                    <div class="card">
+                        <h3 class="card-title">Visit Our Workshop</h3>
+                        <p class="card-subtitle">Flat Taman Desa Tasek, Block 22, Kuala Lumpur</p>
+
+                        <div class="location-img">
+                            <img src="locate.jpg" alt="KayuWorks Workshop Location">
+                        </div>
+
+                        <a href="https://www.google.com/maps/place/Flat+Taman+Desa+Tasek+Block+22,+Taman+Desa+Tasek,+57000+Kuala+Lumpur,+Wilayah+Persekutuan+Kuala+Lumpur/@3.0686471,101.7139131,19z/data=!4m15!1m8!3m7!1s0x31cc362abd08e7d3:0x232e1ff540d86c99!2sKuala+Lumpur,+Federal+Territory+of+Kuala+Lumpur!3b1!8m2!3d3.1319197!4d101.6840589!16zL20vMDQ5ZDE!3m5!1s0x31cc357915aaa309:0x22fd53bb4ef419e5!8m2!3d3.0689464!4d101.7140797!16s%2Fg%2F12hpb8vl7?entry=ttu&g_ep=EgoyMDI2MDYxNi4wIKXMDSoASAFQAw%3D%3D" target="_blank" rel="noopener noreferrer" class="btn-outline btn-block">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                            Open in Google Maps
+                        </a>
+                    </div>
+                </section>
+
+                <!-- Story Section -->
+                <section class="story-section">
+                    <div class="card story-card">
+                        <div class="wood-ornament"></div>
+                        <h3 class="card-title" style="font-size: 1.5rem; margin-bottom: 14px;">The KayuWorks Story</h3>
+
+                        <div class="story-tabs" role="tablist">
+                            <button type="button" class="story-tab-btn active" onclick="openStoryTab(this, 'chap1')">1. The Beginning</button>
+                            <button type="button" class="story-tab-btn" onclick="openStoryTab(this, 'chap2')">2. Growing</button>
+                            <button type="button" class="story-tab-btn" onclick="openStoryTab(this, 'chap3')">3. The Shift</button>
+                            <button type="button" class="story-tab-btn" onclick="openStoryTab(this, 'chap4')">4. Today</button>
+                        </div>
+
+                        <div id="chap1" class="story-tab-pane active">
+                            <p>With more than 10 years of woodworking experience, Mr. Zahari began his journey as a passionate local craftsman creating small wooden products such as pencil holders, desktop cabinets, and other handcrafted items.</p>
+                            <p>What started as a personal hobby soon attracted the attention of relatives and close friends, who recognized his talent and craftsmanship.</p>
+                        </div>
+
+                        <div id="chap2" class="story-tab-pane">
+                            <p>As word of his skills spread, family members and acquaintances began approaching him for help repairing broken wardrobes, cabinets, chairs, and other household furniture. Through dedication, attention to detail, and quality workmanship, Mr. Zahari earned a strong reputation within his community.</p>
+                            <p>Before long, customers were not only requesting repairs but also commissioning custom-made furniture tailored to their specific needs, inspiring him to establish his own woodworking business.</p>
+                        </div>
+
+                        <div id="chap3" class="story-tab-pane">
+                            <p>The turning point came during the COVID-19 pandemic. As consumer preferences shifted and demand for meaningful handcrafted products increased, Mr. Zahari expanded his focus towards Islamic woodcraft products, particularly handmade rehal.</p>
+                            <p>Combining traditional woodworking techniques with artistic craftsmanship, he began producing personalized and custom-designed rehal that quickly gained popularity across the country.</p>
+                        </div>
+
+                        <div id="chap4" class="story-tab-pane">
+                            <p>Today, handmade rehal has become the heart of the business. What began as a small workshop serving relatives and friends has grown into a trusted brand known for quality craftsmanship, personalized designs, and preserving traditional woodworking heritage.</p>
+                            <p><strong style="color: var(--espresso-900);">At KayuWorks, every handcrafted piece tells a story—and we are proud to share that story with customers who value authenticity and tradition.</strong></p>
+                        </div>
                     </div>
 
-                    <a href="https://www.google.com/maps/place/Flat+Taman+Desa+Tasek+Block+22,+Taman+Desa+Tasek,+57000+Kuala+Lumpur,+Wilayah+Persekutuan+Kuala+Lumpur/@3.0686471,101.7139131,19z/data=!4m15!1m8!3m7!1s0x31cc362abd08e7d3:0x232e1ff540d86c99!2sKuala+Lumpur,+Federal+Territory+of+Kuala+Lumpur!3b1!8m2!3d3.1319197!4d101.6840589!16zL20vMDQ5ZDE!3m5!1s0x31cc357915aaa309:0x22fd53bb4ef419e5!8m2!3d3.0689464!4d101.7140797!16s%2Fg%2F12hpb8vl7?entry=ttu&g_ep=EgoyMDI2MDYxNi4wIKXMDSoASAFQAw%3D%3D" target="_blank" class="btn-primary" style="display: block; text-align: center; background: #4285F4; border-color: #4285F4;">
-                        Open in Google Maps ↗
-                    </a>
-                </div>
-            </div>
+                    <div class="story-hero-photo">
+                        <img src="abah 5.png" alt="KayuWorks Craftsman Portrait">
+                    </div>
+                </section>
 
-            <div class="flex-row" style="margin-bottom: 20px;">
-                
-                <div class="story-box">
-                    <h3 style="font-family: 'Playfair Display', serif; color: var(--wood-deep); margin-bottom: 15px; font-size: 1.6rem;">The Kayuworks Story</h3>
-                    
-                    <div class="story-tabs">
-                        <button class="story-tab-btn active" onclick="openStoryTab(event, 'chap1')">1. The Beginning</button>
-                        <button class="story-tab-btn" onclick="openStoryTab(event, 'chap2')">2. Growing</button>
-                        <button class="story-tab-btn" onclick="openStoryTab(event, 'chap3')">3. The Shift</button>
-                        <button class="story-tab-btn" onclick="openStoryTab(event, 'chap4')">4. Today</button>
+                <!-- Editorial Gallery -->
+                <section class="gallery-grid">
+                    <div class="gallery-card">
+                        <img src="abah 4.jpeg" alt="KayuWorks Workshop Craftsmanship">
                     </div>
-
-                    <div id="chap1" class="story-tab-pane active">
-                        <p>With more than 10 years of woodworking experience, Mr. Zahari began his journey as a passionate local craftsman creating small wooden products such as pencil holders, desktop cabinets, and other handcrafted items.</p>
-                        <p>What started as a personal hobby soon attracted the attention of relatives and close friends, who recognized his talent and craftsmanship.</p>
+                    <div class="gallery-card">
+                        <img src="abah 1.jpg" alt="Handcrafted Wooden Pieces">
                     </div>
-
-                    <div id="chap2" class="story-tab-pane">
-                        <p>As word of his skills spread, family members and acquaintances began approaching him for help repairing broken wardrobes, cabinets, chairs, and other household furniture. Through dedication, attention to detail, and quality workmanship, Mr. Zahari earned a strong reputation within his community.</p>
-                        <p>Before long, customers were not only requesting repairs but also commissioning custom-made furniture tailored to their specific needs. This growing demand inspired him to establish his own small woodworking business.</p>
+                    <div class="gallery-card">
+                        <img src="abah 3.jpeg" alt="Woodworking Detail">
                     </div>
-
-                    <div id="chap3" class="story-tab-pane">
-                        <p>The turning point came during the COVID-19 pandemic. As consumer preferences shifted and demand for meaningful handcrafted products increased, Mr. Zahari expanded his focus towards Islamic woodcraft products, particularly handmade rehal.</p>
-                        <p>Combining traditional woodworking techniques with artistic craftsmanship, he began producing personalized and custom-designed rehal that quickly gained popularity among customers across the country.</p>
-                    </div>
-
-                    <div id="chap4" class="story-tab-pane">
-                        <p>Today, handmade rehal has become the heart of the business. What began as a small workshop serving relatives and friends has grown into a trusted brand known for quality craftsmanship, personalized designs, and a commitment to preserving traditional woodworking heritage.</p>
-                        <p><strong style="color: var(--wood-deep);">At KayuWorks, we believe that every handcrafted piece tells a story—and we are proud to continue sharing that story with customers who value quality, tradition, and authentic craftsmanship.</strong></p>
-                    </div>
-                </div>
-
-                <div class="image-box">
-                    <div style="text-align:center; color: #888; padding: 30px;">
-                        <img src="abah 5.png" alt="abah 5">
-                    </div>
-                </div>
-
-            </div>
-
-            <div class="flex-row" style="margin-bottom: 40px;">
-                
-                <div class="image-box" style="min-height: 250px;">
-                    <div style="text-align:center; color: #888; padding: 30px;">
-                        <img src="abah 4.jpeg" alt="abah 4">
-                    </div>
-                    
-                    </div>
-
-                <div class="image-box" style="min-height: 250px;">
-                    <div style="text-align:center; color: #888; padding: 30px;">
-                        <img src="abah 1.jpg" alt="abah 1">
-                    </div>
-                    
-                    </div>
+                </section>
 
             </div>
-
-        </div>
+        </main>
     </div>
 
     <script>
-    function openStoryTab(evt, tabName) {
-        let tabContents = document.getElementsByClassName("story-tab-pane");
-        for (let i = 0; i < tabContents.length; i++) {
-            tabContents[i].classList.remove("active");
-        }
-
-        let tabButtons = document.getElementsByClassName("story-tab-btn");
-        for (let i = 0; i < tabButtons.length; i++) {
-            tabButtons[i].classList.remove("active");
-        }
-
-        document.getElementById(tabName).classList.add("active");
-        evt.currentTarget.classList.add("active");
+    function openStoryTab(btn, tabId) {
+        document.querySelectorAll('.story-tab-pane').forEach(pane => pane.classList.remove('active'));
+        document.querySelectorAll('.story-tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        btn.classList.add('active');
     }
     </script>
 </body>
